@@ -960,7 +960,7 @@
 
   // ==================== WHATSAPP & NAVIGATION ====================
   function cleanClientName(label) {
-    const clean = (label || '').split(',')[0].trim();
+    const clean = (label || '').split(/[,$0-9]/)[0].trim();
     return clean || 'clienta';
   }
 
