@@ -1,0 +1,19 @@
+{
+  "name": "RutaGo — Optimizador de Entregas",
+  "short_name": "RutaGo",
+  "description": "Traza y optimiza tus rutas de entrega con Google Maps y WhatsApp en 1 toque.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
