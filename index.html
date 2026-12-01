@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="RutaGo" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>RutaGo — Entregas</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --primary-soft: #ccfbf1;
+      --wa: #16a34a;
+      --nav: #2563eb;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      overscroll-behavior-y: none;
+    }
+
+    body {
+      display: flex; flex-direction: column;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    }
+
+    header {
+      background: var(--primary); color: #fff;
+      padding: 12px 14px; display: flex; align-items: center;
+      justify-content: space-between; gap: 10px;
+      position: sticky; top: 0; z-index: 30;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .header-stats { font-size: 12px; opacity: 0.95; text-align: right; line-height: 1.25; }
+
+    .screen { display: none; flex: 1; flex-direction: column; }
+    .screen.active { display: flex; }
+
+    /* MAP AREA */
+    #map-wrapper {
+      position: relative; width: 100%; height: 220px;
+      background: #dbeafe; border-bottom: 1px solid var(--border);
+      transition: height 0.25s ease;
+    }
+    #map-wrapper.expanded { height: 55vh; }
+    #map-wrapper.collapsed { height: 0; overflow: hidden; border: none; }
+    #map { width: 100%; height: 100%; }
+    .map-placeholder {
+      height: 100%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; padding: 16px; color: var(--muted); font-size: 14px;
+    }
+    .map-toggle-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--border);
+      font-size: 13px; color: var(--muted);
+    }
+
+    .container { padding: 12px; max-width: 720px; width: 100%; margin: 0 auto; }
+
+    /* BUTTONS */
+    button, .btn {
+      font-family: inherit; font-size: 14px; font-weight: 600;
+      border: none; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      text-decoration: none; transition: opacity 0.15s, transform 0.1s;
+    }
+    button:active, .btn:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary { background: var(--primary); color: #fff; padding: 12px 14px; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); padding: 10px 12px; }
+    .btn-gps { background: #0284c7; color: #fff; padding: 12px 14px; }
+    .btn-nav { background: var(--nav); color: #fff; padding: 11px 12px; flex: 1; }
+    .btn-wa { background: var(--wa); color: #fff; padding: 11px 12px; flex: 1; }
+    .btn-done { background: #0f766e; color: #fff; padding: 11px 12px; flex: 1; }
+    .btn-danger-soft { background: #fee2e2; color: var(--danger); padding: 8px 10px; font-size: 13px; }
+    .btn-ghost { background: transparent; color: var(--primary); padding: 6px 8px; font-size: 13px; }
+
+    /* ACTION BAR */
+    .action-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+    }
+    .full-span { grid-column: 1 / -1; }
+
+    /* CARDS */
+    .card {
+      background: var(--card); border-radius: var(--radius);
+      padding: 13px; margin-bottom: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .stop-card.next-stop {
+      border: 2px solid var(--primary);
+      box-shadow: 0 4px 12px rgba(15, 118, 110, 0.14);
+    }
+    .stop-card.done-stop { opacity: 0.65; background: #f8fafc; }
+
+    .stop-top { display: flex; align-items: flex-start; gap: 10px; }
+    .stop-badge {
+      min-width: 30px; height: 30px; border-radius: 50%;
+      background: var(--primary); color: #fff;
+      font-weight: 700; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .stop-badge.priority { background: var(--warn); }
+    .stop-badge.done { background: #16a34a; }
+
+    .stop-info { flex: 1; min-width: 0; }
+    .stop-name { font-size: 16px; font-weight: 700; line-height: 1.25; word-break: break-word; }
+    .stop-addr { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.3; }
+    .stop-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px;
+      background: #e2e8f0; color: #334155;
+    }
+    .chip-eta { background: #e0f2fe; color: #0369a1; }
+    .chip-prio { background: #fef3c7; color: #b45309; }
+    .chip-late { background: #fee2e2; color: #b91c1c; }
+
+    .stop-controls-mini { display: flex; flex-direction: column; gap: 4px; }
+    .mini-icon-btn {
+      background: #f1f5f9; color: #475569; width: 30px; height: 28px;
+      border-radius: 7px; font-size: 13px; padding: 0;
+    }
+
+    .stop-actions { display: flex; gap: 6px; margin-top: 11px; }
+    .btn-call { background: #f1f5f9; color: #0f172a; padding: 11px 12px; width: 44px; flex: 0 0 44px; }
+
+    /* BANNER */
+    .dirty-banner {
+      background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      margin-bottom: 10px; display: none; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .dirty-banner.show { display: flex; }
+
+    /* INPUTS & FORMS */
+    .field { margin-bottom: 12px; position: relative; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    input[type="text"], input[type="tel"], input[type="time"], input[type="password"], textarea {
+      width: 100%; padding: 11px 12px; border-radius: 10px;
+      border: 1.5px solid #cbd5e1; font-size: 15px; font-family: inherit;
+      background: #fff; color: var(--text);
+    }
+    input:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    .input-row { display: flex; gap: 6px; }
+    .mic-btn {
+      background: #e0f2fe; color: #0369a1; min-width: 46px; padding: 0 12px; font-size: 18px;
+    }
+    .mic-btn.listening { background: #dc2626; color: #fff; animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { opacity: 0.65; } }
+
+    .suggestions {
+      position: absolute; left: 0; right: 0; top: 100%; z-index: 60;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.12); max-height: 220px; overflow-y: auto;
+      display: none;
+    }
+    .suggestions.show { display: block; }
+    .suggestion-item {
+      padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; font-size: 14px;
+    }
+    .suggestion-item:last-child { border-bottom: none; }
+    .suggestion-item small { display: block; color: var(--muted); font-size: 12px; }
+
+    .check-row {
+      display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 8px 0;
+    }
+    .check-row input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+      z-index: 100; display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; width: 100%; max-width: 600px;
+      border-radius: 20px 20px 0 0; padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+      max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+    }
+    .modal-header h2 { margin: 0; font-size: 18px; }
+
+    /* BOTTOM NAV */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: #fff; border-top: 1px solid var(--border);
+      display: flex; padding-bottom: env(safe-area-inset-bottom);
+      height: calc(60px + env(safe-area-inset-bottom));
+    }
+    .nav-tab {
+      flex: 1; background: none; color: var(--muted); border-radius: 0;
+      flex-direction: column; gap: 2px; font-size: 11px; font-weight: 600; padding: 6px 0;
+    }
+    .nav-tab span.ico { font-size: 20px; line-height: 1; }
+    .nav-tab.active { color: var(--primary); }
+
+    /* FAB */
+    .fab {
+      position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom));
+      width: 56px; height: 56px; border-radius: 50%;
+      background: var(--primary); color: #fff; font-size: 28px;
+      box-shadow: 0 6px 16px rgba(15,118,110,0.38); z-index: 35;
+    }
+
+    /* TOAST */
+    #toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(80px + env(safe-area-inset-bottom));
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 99px; font-size: 13px; font-weight: 600;
+      z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+      max-width: 90%; text-align: center;
+    }
+    #toast.show { opacity: 1; }
+
+    .section-title {
+      font-size: 13px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.4px;
+      margin: 14px 0 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .helper-note { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+    .warn-box {
+      background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+      padding: 10px; border-radius: 10px; font-size: 12.5px; margin-top: 6px; display: none;
+    }
+    .warn-box.show { display: block; }
+    .empty-state { text-align: center; padding: 34px 16px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>📍 RutaGo</h1>
+    <div class="header-stats" id="header-stats">0 paradas pendientes</div>
+  </header>
+
+  <!-- ==================== PANTALLA 1: RUTA ==================== -->
+  <section id="screen-route" class="screen active">
+    <div id="map-wrapper">
+      <div id="map">
+        <div class="map-placeholder" id="map-placeholder">
+          <div style="font-size:28px;margin-bottom:6px;">🗺️</div>
+          <div id="map-placeholder-text">Configura tu clave de Google Maps en <b>Ajustes</b> para ver el mapa y optimizar rutas.</div>
+        </div>
+      </div>
+    </div>
+    <div class="map-toggle-bar">
+      <span id="home-indicator">🏠 Casa: Sin definir</span>
+      <button class="btn-ghost" id="btn-toggle-map">↕️ Mapa</button>
+    </div>
+
+    <div class="container">
+      <div id="dirty-banner" class="dirty-banner">
+        <span>⚠️ Cambiaste paradas. Re-optimiza tu ruta.</span>
+      </div>
+
+      <div class="action-grid">
+        <button class="btn-primary" id="btn-opt-home">🏠 Optimizar desde Casa</button>
+        <button class="btn-gps" id="btn-opt-gps">📡 Re-optimizar desde GPS</button>
+      </div>
+
+      <div class="section-title">
+        <span id="pending-title">Entregas pendientes (0)</span>
+        <button class="btn-ghost" id="btn-clear-route" style="color:var(--danger);">Limpiar ruta</button>
+      </div>
+      <div id="pending-list"></div>
+
+      <div id="done-section" style="display:none;">
+        <div class="section-title">
+          <span id="done-title">Entregadas (0)</span>
+          <button class="btn-ghost" id="btn-toggle-done">Mostrar / Ocultar</button>
+        </div>
+        <div id="done-list"></div>
+      </div>
+    </div>
+
+    <button class="fab" id="btn-open-add" title="Agregar parada">+</button>
+  </section>
+
+  <!-- ==================== PANTALLA 2: CLIENTAS ==================== -->
+  <section id="screen-clients" class="screen">
+    <div class="container">
+      <div class="field">
+        <input type="text" id="client-search" placeholder="🔎 Buscar clienta por nombre, dirección o teléfono..." />
+      </div>
+      <div class="section-title">
+        <span id="clients-count">Directorio local (0)</span>
+        <button class="btn-ghost" id="btn-add-client-only">+ Nueva clienta</button>
+      </div>
+      <div id="clients-list"></div>
+    </div>
+  </section>
+
+  <!-- ==================== PANTALLA 3: AJUSTES ==================== -->
+  <section id="screen-settings" class="screen">
+    <div class="container">
+      <div class="card">
+        <h3 style="margin:0 0 10px;">🔑 Clave de Google Maps</h3>
+        <div class="field">
+          <label for="set-apikey">API Key (se guarda solo en este celular)</label>
+          <input type="password" id="set-apikey" placeholder="AIzaSy..." autocomplete="off" />
+          <div class="helper-note">Necesitas activar en Google Cloud: Maps JavaScript API, Places API (New), Routes API y Geocoding API.</div>
+        </div>
+        <button class="btn-primary" id="btn-save-apikey" style="width:100%;">Guardar clave y cargar mapa</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">🏠 Dirección de tu Casa (Inicio y Fin)</h3>
+        <div class="field">
+          <label for="set-home-input">Busca tu calle o usa tu ubicación actual</label>
+          <div class="input-row">
+            <input type="text" id="set-home-input" placeholder="Escribe tu dirección o pega coordenadas..." autocomplete="off" />
+            <button type="button" class="btn-secondary" id="btn-home-gps" title="Usar GPS actual">📡</button>
+          </div>
+          <div id="home-suggestions" class="suggestions"></div>
+          <div class="helper-note" id="set-home-saved">Sin guardar</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">💬 Mensaje rápido de WhatsApp</h3>
+        <div class="field">
+          <label for="set-country">Código de país por defecto (sin +)</label>
+          <input type="tel" id="set-country" placeholder="52" />
+        </div>
+        <div class="field">
+          <label for="set-wa-template">Plantilla de mensaje</label>
+          <textarea id="set-wa-template" rows="3"></textarea>
+          <div class="helper-note">Variables: <b>{nombre}</b> (toma solo el texto antes de la primera coma) y <b>{eta}</b> (tiempo estimado).</div>
+        </div>
+        <button class="btn-primary" id="btn-save-prefs" style="width:100%;">Guardar preferencias</button>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">💾 Respaldo de Clientas</h3>
+        <div class="helper-note" style="margin-bottom:10px;">Tus datos viven solo en este celular. Exporta un respaldo si cambias de teléfono.</div>
+        <div class="action-grid" style="margin-bottom:0;">
+          <button class="btn-secondary" id="btn-export">⬇️ Exportar JSON</button>
+          <button class="btn-secondary" id="btn-import">⬆️ Importar JSON</button>
+        </div>
+        <input type="file" id="import-file" accept=".json" style="display:none;" />
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODAL: AGREGAR / EDITAR PARADA ==================== -->
+  <div class="modal-backdrop" id="stop-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-title">Nueva parada</h2>
+        <button class="btn-secondary" id="btn-close-modal" style="padding:6px 10px;">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="f-address">Dirección, enlace de Maps o coordenadas</label>
+        <div class="input-row">
+          <input type="text" id="f-address" placeholder="Escribe calle y número, dicta o pega pin..." autocomplete="off" />
+          <button type="button" class="mic-btn" id="btn-voice" title="Dictar dirección">🎙️</button>
+        </div>
+        <div id="addr-suggestions" class="suggestions"></div>
+        <div id="shortlink-warn" class="warn-box">
+          Los enlaces acortados <b>maps.app.goo.gl</b> no pueden abrirse automáticamente desde el navegador. Ábrelo en Google Maps, copia la dirección o las coordenadas y pégalas aquí.
+        </div>
+        <div class="helper-note" id="f-coords-status">Aún sin ubicación confirmada</div>
+      </div>
+
+      <div class="field">
+        <label for="f-label">Nombre corto y nota rápida (ej. Juanita, 3GP, $550 pesos)</label>
+        <input type="text" id="f-label" maxlength="100" placeholder="Juanita, 3GP, $550 pesos" />
+      </div>
+
+      <div class="field">
+        <label for="f-phone">WhatsApp (10 dígitos)</label>
+        <input type="tel" id="f-phone" placeholder="6561234567" />
+      </div>
+
+      <div id="route-only-fields">
+        <label class="check-row">
+          <input type="checkbox" id="f-priority" />
+          <span>⭐ Ir primero (prioridad al inicio de la ruta)</span>
+        </label>
+        <div class="field" style="margin-top:6px;">
+          <label for="f-deadline">⏰ Entregar antes de (opcional)</label>
+          <input type="time" id="f-deadline" />
+        </div>
+        <label class="check-row" id="save-client-row">
+          <input type="checkbox" id="f-save-client" checked />
+          <span>Guardar en directorio de clientas frecuentes</span>
+        </label>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button class="btn-primary" id="btn-save-stop" style="flex:1;">Guardar parada</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav">
+    <button class="nav-tab active" data-screen="screen-route">
+      <span class="ico">🚗</span><span>Ruta</span>
+    </button>
+    <button class="nav-tab" data-screen="screen-clients">
+      <span class="ico">👥</span><span>Clientas</span>
+    </button>
+    <button class="nav-tab" data-screen="screen-settings">
+      <span class="ico">⚙️</span><span>Ajustes</span>
+    </button>
+  </nav>
+
+  <div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'rutago_data_v1';
+  const DEFAULT_WA_TEMPLATE = '¡Hola {nombre}! Ya voy en camino con tu pedido de Farmasi, llego en aprox. {eta} 🚗✨';
+
+  let state = loadState();
+  let map = null;
+  let markers = [];
+  let polylines = [];
+  let googleLoaded = false;
+  let doneVisible = false;
+  let mapState = 'normal'; // normal | expanded | collapsed
+
+  // Modal state
+  let modalMode = 'add-stop'; // add-stop | edit-stop | add-client | edit-client
+  let editingId = null;
+  let selectedLoc = null; // { address, lat, lng }
+  let activeDebounce = null;
+
+  // ==================== STORAGE ====================
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          settings: {
+            apiKey: '',
+            home: null,
+            waTemplate: DEFAULT_WA_TEMPLATE,
+            countryCode: '52',
+            ...(parsed.settings || {})
+          },
+          stops: Array.isArray(parsed.stops) ? parsed.stops : [],
+          clients: Array.isArray(parsed.clients) ? parsed.clients : [],
+          routeMeta: parsed.routeMeta || {
+            totalDurationSec: 0, totalDistanceM: 0, polylinePaths: [], dirty: false, lastOptimizedAt: null
+          }
+        };
+      }
+    } catch (e) { console.error(e); }
+    return {
+      settings: { apiKey: '', home: null, waTemplate: DEFAULT_WA_TEMPLATE, countryCode: '52' },
+      stops: [],
+      clients: [],
+      routeMeta: { totalDurationSec: 0, totalDistanceM: 0, polylinePaths: [], dirty: false, lastOptimizedAt: null }
+    };
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function toast(msg, ms = 2800) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  // ==================== GOOGLE MAPS LOADER ====================
+  window.__initRutaGoMap = () => {
+    googleLoaded = true;
+    const center = state.settings.home
+      ? { lat: state.settings.home.lat, lng: state.settings.home.lng }
+      : { lat: 23.6345, lng: -102.5528 };
+    const zoom = state.settings.home ? 12 : 5;
+
+    document.getElementById('map-placeholder')?.remove();
+    map = new google.maps.Map(document.getElementById('map'), {
+      center, zoom,
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: false
+    });
+    renderMap();
+  };
+
+  window.gm_authFailure = () => {
+    toast('Error con tu API Key de Google Maps. Revisa Ajustes y Google Cloud.', 5000);
+  };
+
+  function loadGoogleMapsScript() {
+    const key = state.settings.apiKey.trim();
+    if (!key) return;
+    if (document.getElementById('gmaps-script')) return;
+    const s = document.createElement('script');
+    s.id = 'gmaps-script';
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&language=es&region=MX&callback=__initRutaGoMap`;
+    s.async = true;
+    s.defer = true;
+    s.onerror = () => toast('No se pudo cargar Google Maps. Revisa tu conexión o API Key.', 4000);
+    document.head.appendChild(s);
+  }
+
+  // ==================== PLACES API (NEW) & URL PARSER ====================
+  function parseCoordsOrUrl(text) {
+    const t = text.trim();
+    if (/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t)) {
+      return { shortLink: true };
+    }
+    const patterns = [
+      /^\s*(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)\s*$/,
+      /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
+      /[?&](?:q|ll|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)(-?\d{1,3}\.\d+)/i,
+      /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/
+    ];
+    for (const rx of patterns) {
+      const m = t.match(rx);
+      if (m) {
+        const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+        if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+      }
+    }
+    return null;
+  }
+
+  async function reverseGeocode(lat, lng) {
+    const key = state.settings.apiKey.trim();
+    if (!key) return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    try {
+      const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=es&key=${encodeURIComponent(key)}`);
+      const data = await res.json();
+      if (data.status === 'OK' && data.results[0]) {
+        return data.results[0].formatted_address;
+      }
+    } catch (e) { console.error(e); }
+    return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  }
+
+  async function fetchAutocomplete(query) {
+    const key = state.settings.apiKey.trim();
+    if (!key) {
+      toast('Primero guarda tu clave de Google Maps en Ajustes.');
+      return [];
+    }
+    const body = { input: query, languageCode: 'es' };
+    if (state.settings.home) {
+      body.locationBias = {
+        circle: {
+          center: { latitude: state.settings.home.lat, longitude: state.settings.home.lng },
+          radius: 30000.0
+        }
+      };
+    }
+    const res = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || 'Activa Places API (New) en Google Cloud');
+    }
+    const data = await res.json();
+    return (data.suggestions || [])
+      .filter(s => s.placePrediction)
+      .map(s => ({
+        placeId: s.placePrediction.placeId,
+        main: s.placePrediction.structuredFormat?.mainText?.text || s.placePrediction.text?.text || '',
+        secondary: s.placePrediction.structuredFormat?.secondaryText?.text || ''
+      }));
+  }
+
+  async function fetchPlaceDetails(placeId) {
+    const key = state.settings.apiKey.trim();
+    const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=es`, {
+      headers: {
+        'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'formattedAddress,location,displayName'
+      }
+    });
+    if (!res.ok) throw new Error('No se pudo obtener la ubicación del lugar.');
+    const data = await res.json();
+    return {
+      address: data.formattedAddress || data.displayName?.text || '',
+      lat: data.location.latitude,
+      lng: data.location.longitude
+    };
+  }
+
+  function setupAddressInput(inputEl, listEl, onSelect, shortWarnEl) {
+    inputEl.addEventListener('input', () => {
+      const val = inputEl.value.trim();
+      if (shortWarnEl) shortWarnEl.classList.remove('show');
+      clearTimeout(activeDebounce);
+
+      if (!val) { listEl.classList.remove('show'); return; }
+
+      const parsed = parseCoordsOrUrl(val);
+      if (parsed?.shortLink) {
+        listEl.classList.remove('show');
+        if (shortWarnEl) shortWarnEl.classList.add('show');
+        return;
+      }
+      if (parsed?.lat !== undefined) {
+        listEl.classList.remove('show');
+        toast('Coordenadas detectadas, buscando calle...');
+        reverseGeocode(parsed.lat, parsed.lng).then((address) => {
+          onSelect({ address, lat: parsed.lat, lng: parsed.lng });
+          inputEl.value = address;
+        });
+        return;
+      }
+
+      if (val.length < 3) { listEl.classList.remove('show'); return; }
+
+      activeDebounce = setTimeout(async () => {
+        try {
+          const items = await fetchAutocomplete(val);
+          if (!items.length) { listEl.classList.remove('show'); return; }
+          listEl.innerHTML = items.map(it => `
+            <div class="suggestion-item" data-id="${escapeHtml(it.placeId)}">
+              <strong>${escapeHtml(it.main)}</strong>
+              <small>${escapeHtml(it.secondary)}</small>
+            </div>
+          `).join('');
+          listEl.classList.add('show');
+          listEl.querySelectorAll('.suggestion-item').forEach(row => {
+            row.addEventListener('click', async () => {
+              listEl.classList.remove('show');
+              try {
+                const loc = await fetchPlaceDetails(row.dataset.id);
+                inputEl.value = loc.address;
+                onSelect(loc);
+              } catch (e) { toast(e.message, 3500); }
+            });
+          });
+        } catch (e) {
+          toast(e.message, 4000);
+        }
+      }, 360);
+    });
+  }
+
+  // ==================== ROUTE OPTIMIZATION ENGINE ====================
+  function haversineKm(a, b) {
+    const R = 6371;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLng = (b.lng - a.lng) * Math.PI / 180;
+    const x = Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  // Respaldo inteligente para >25 paradas o agrupación previa (Nearest Neighbor + 2-opt)
+  function localOptimizeOrder(origin, stops, dest) {
+    if (stops.length <= 2) return [...stops];
+    const remaining = [...stops];
+    const route = [];
+    let curr = origin;
+    while (remaining.length) {
+      let bestIdx = 0, bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = haversineKm(curr, remaining[i]);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      curr = remaining.splice(bestIdx, 1)[0];
+      route.push(curr);
+    }
+
+    const totalDist = (arr) => {
+      let d = haversineKm(origin, arr[0]);
+      for (let i = 0; i < arr.length - 1; i++) d += haversineKm(arr[i], arr[i + 1]);
+      return d + haversineKm(arr[arr.length - 1], dest);
+    };
+
+    let improved = true, guard = 0;
+    while (improved && guard < 180) {
+      improved = false; guard++;
+      let best = totalDist(route);
+      for (let i = 0; i < route.length - 1; i++) {
+        for (let k = i + 1; k < route.length; k++) {
+          const cand = [
+            ...route.slice(0, i),
+            ...route.slice(i, k + 1).reverse(),
+            ...route.slice(k + 1)
+          ];
+          const d = totalDist(cand);
+          if (d + 0.001 < best) {
+            route.splice(0, route.length, ...cand);
+            best = d;
+            improved = true;
+          }
+        }
+      }
+    }
+    return route;
+  }
+
+  async function callGoogleRoutesSegment(origin, intermediates, destination, optimize = true) {
+    const key = state.settings.apiKey.trim();
+    const body = {
+      origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
+      destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } },
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_AWARE',
+      languageCode: 'es-MX',
+      units: 'METRIC'
+    };
+
+    if (intermediates.length > 0) {
+      body.intermediates = intermediates.map(s => ({
+        location: { latLng: { latitude: s.lat, longitude: s.lng } }
+      }));
+      if (optimize) body.optimizeWaypointOrder = true;
+    }
+
+    const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'routes.optimizedIntermediateWaypointIndex,routes.duration,routes.distanceMeters,routes.legs.duration,routes.legs.distanceMeters,routes.polyline.encodedPolyline'
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || 'Error en Routes API. Verifica que esté activa en Google Cloud.');
+    }
+    const data = await res.json();
+    const route = data.routes?.[0];
+    if (!route) throw new Error('Google Maps no devolvió una ruta válida.');
+
+    let orderedIntermediates = [...intermediates];
+    if (intermediates.length > 0 && Array.isArray(route.optimizedIntermediateWaypointIndex)) {
+      const idx = route.optimizedIntermediateWaypointIndex;
+      if (idx.length === intermediates.length && idx.every(n => n >= 0)) {
+        orderedIntermediates = idx.map(i => intermediates[i]);
+      }
+    }
+
+    const legs = (route.legs || []).map(l => ({
+      durationSec: parseInt(l.duration || '0', 10) || 0,
+      distanceM: l.distanceMeters || 0
+    }));
+
+    const path = route.polyline?.encodedPolyline ? decodePolyline(route.polyline.encodedPolyline) : [];
+    return { orderedIntermediates, legs, path };
+  }
+
+  // Divide listas > 25 en bloques de hasta 25 y los optimiza con tráfico real
+  async function optimizeGroupWithChunks(startPoint, groupStops, endPoint, includeEndAsStop) {
+    if (!groupStops.length) return { ordered: [], legs: [], paths: [] };
+
+    // Si cabe en una sola llamada de Google (<=25 si endPoint es destino aparte, o <=26 si el último es destino)
+    const maxSingle = includeEndAsStop ? 26 : 25;
+    if (groupStops.length <= maxSingle) {
+      if (includeEndAsStop) {
+        const pre = localOptimizeOrder(startPoint, groupStops, endPoint);
+        const anchorDest = pre[pre.length - 1];
+        const inters = pre.slice(0, -1);
+        const seg = await callGoogleRoutesSegment(startPoint, inters, anchorDest, inters.length > 1);
+        return {
+          ordered: [...seg.orderedIntermediates, anchorDest],
+          legs: seg.legs,
+          paths: [seg.path]
+        };
+      } else {
+        const seg = await callGoogleRoutesSegment(startPoint, groupStops, endPoint, groupStops.length > 1);
+        return {
+          ordered: seg.orderedIntermediates,
+          legs: seg.legs,
+          paths: [seg.path]
+        };
+      }
+    }
+
+    // Respaldo inteligente para 26 a 50+ paradas:
+    const preOrdered = localOptimizeOrder(startPoint, groupStops, endPoint);
+    const orderedAll = [];
+    const legsAll = [];
+    const pathsAll = [];
+    let currOrigin = startPoint;
+
+    for (let i = 0; i < preOrdered.length; i += 25) {
+      const chunk = preOrdered.slice(i, i + 25);
+      const isLastChunk = (i + 25) >= preOrdered.length;
+
+      if (!isLastChunk || includeEndAsStop) {
+        const anchorDest = chunk[chunk.length - 1];
+        const inters = chunk.slice(0, -1);
+        const seg = await callGoogleRoutesSegment(currOrigin, inters, anchorDest, inters.length > 1);
+        orderedAll.push(...seg.orderedIntermediates, anchorDest);
+        legsAll.push(...seg.legs);
+        pathsAll.push(seg.path);
+        currOrigin = anchorDest;
+      } else {
+        const seg = await callGoogleRoutesSegment(currOrigin, chunk, endPoint, chunk.length > 1);
+        orderedAll.push(...seg.orderedIntermediates);
+        legsAll.push(...seg.legs);
+        pathsAll.push(seg.path);
+      }
+    }
+    return { ordered: orderedAll, legs: legsAll, paths: pathsAll };
+  }
+
+  async function runOptimization(fromGps = false) {
+    if (!state.settings.apiKey.trim()) {
+      toast('Configura tu API Key en Ajustes primero.');
+      switchScreen('screen-settings');
+      return;
+    }
+    if (!state.settings.home) {
+      toast('Define la dirección de tu Casa en Ajustes primero.');
+      switchScreen('screen-settings');
+      return;
+    }
+    const pending = state.stops.filter(s => !s.done);
+    if (!pending.length) {
+      toast('Agrega al menos una parada pendiente.');
+      return;
+    }
+
+    const btnHome = document.getElementById('btn-opt-home');
+    const btnGps = document.getElementById('btn-opt-gps');
+    btnHome.disabled = true; btnGps.disabled = true;
+
+    try {
+      let origin = state.settings.home;
+      if (fromGps) {
+        toast('Obteniendo tu ubicación GPS...');
+        origin = await getCurrentPositionPromise();
+      } else {
+        toast('Calculando la ruta más rápida con tráfico...');
+      }
+
+      const home = state.settings.home;
+      const prioStops = pending.filter(s => s.priority);
+      const normalStops = pending.filter(s => !s.priority);
+
+      let finalOrdered = [];
+      let allLegs = [];
+      let allPaths = [];
+
+      if (prioStops.length > 0 && normalStops.length > 0) {
+        // Centro aproximado de las paradas normales para elegir la mejor salida de las prioritarias
+        const centroid = {
+          lat: normalStops.reduce((a, s) => a + s.lat, 0) / normalStops.length,
+          lng: normalStops.reduce((a, s) => a + s.lng, 0) / normalStops.length
+        };
+        const seg1 = await optimizeGroupWithChunks(origin, prioStops, centroid, true);
+        const lastPrio = seg1.ordered[seg1.ordered.length - 1];
+        const seg2 = await optimizeGroupWithChunks(lastPrio, normalStops, home, false);
+
+        finalOrdered = [...seg1.ordered, ...seg2.ordered];
+        allLegs = [...seg1.legs, ...seg2.legs];
+        allPaths = [...seg1.paths, ...seg2.paths];
+      } else {
+        const seg = await optimizeGroupWithChunks(origin, pending, home, false);
+        finalOrdered = seg.ordered;
+        allLegs = seg.legs;
+        allPaths = seg.paths;
+      }
+
+      // Asignar tiempos acumulados y ETA a cada parada
+      let accSec = 0;
+      const nowMs = Date.now();
+      finalOrdered.forEach((stop, i) => {
+        const leg = allLegs[i] || { durationSec: 0, distanceM: 0 };
+        accSec += leg.durationSec;
+        stop.durationSec = leg.durationSec;
+        stop.distanceM = leg.distanceM;
+        stop.accSec = accSec;
+        const etaDate = new Date(nowMs + accSec * 1000);
+        stop.etaTime = etaDate.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+      });
+
+      const doneStops = state.stops.filter(s => s.done);
+      state.stops = [...finalOrdered, ...doneStops];
+      state.routeMeta = {
+        totalDurationSec: allLegs.reduce((a, l) => a + l.durationSec, 0),
+        totalDistanceM: allLegs.reduce((a, l) => a + l.distanceM, 0),
+        polylinePaths: allPaths,
+        dirty: false,
+        lastOptimizedAt: nowMs
+      };
+
+      saveState();
+      renderAll();
+      toast(`✅ Ruta optimizada (${finalOrdered.length} paradas)`);
+    } catch (e) {
+      console.error(e);
+      toast(e.message || 'No se pudo optimizar la ruta.', 4500);
+    } finally {
+      btnHome.disabled = false; btnGps.disabled = false;
+    }
+  }
+
+  function decodePolyline(str) {
+    let index = 0, lat = 0, lng = 0, coordinates = [];
+    while (index < str.length) {
+      let b, shift = 0, result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = 0; result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      coordinates.push({ lat: lat / 1e5, lng: lng / 1e5 });
+    }
+    return coordinates;
+  }
+
+  function getCurrentPositionPromise() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('Tu navegador no soporta GPS.'));
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => reject(new Error('No se pudo obtener tu GPS. Activa el permiso de ubicación.')),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
+      );
+    });
+  }
+
+  // ==================== WHATSAPP & NAVIGATION ====================
+  function cleanClientName(label) {
+    const clean = (label || '').split(',')[0].trim();
+    return clean || 'clienta';
+  }
+
+  function formatWaPhone(phone) {
+    const raw = (phone || '').trim();
+    const digits = raw.replace(/\D/g, '');
+    if (!digits) return '';
+    if (raw.startsWith('+')) return digits;
+    if (digits.length === 10) return (state.settings.countryCode || '52') + digits;
+    return digits;
+  }
+
+  function formatMin(sec) {
+    const m = Math.max(1, Math.round((sec || 0) / 60));
+    if (m < 60) return `${m} min`;
+    const h = Math.floor(m / 60), rm = m % 60;
+    return rm ? `${h} h ${rm} min` : `${h} h`;
+  }
+
+  function buildWaUrl(stop, isNext) {
+    const phone = formatWaPhone(stop.phone);
+    const name = cleanClientName(stop.label);
+    const etaStr = stop.durationSec ? formatMin(isNext ? stop.durationSec : (stop.accSec || stop.durationSec)) : 'unos minutos';
+    const tpl = state.settings.waTemplate || DEFAULT_WA_TEMPLATE;
+    const msg = tpl.replace(/\{nombre\}/gi, name).replace(/\{eta\}/gi, etaStr);
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  }
+
+  function buildNavUrl(stop) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}&travelmode=driving`;
+  }
+
+  // ==================== VOICE DICTATION ====================
+  function setupVoiceButton() {
+    const btn = document.getElementById('btn-voice');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      btn.addEventListener('click', () => {
+        toast('Usa el micrófono 🎙️ del teclado de tu celular para dictar la dirección.', 3500);
+        document.getElementById('f-address').focus();
+      });
+      return;
+    }
+
+    let recognition = null;
+    btn.addEventListener('click', () => {
+      if (btn.classList.contains('listening')) {
+        recognition?.stop();
+        return;
+      }
+      recognition = new SpeechRec();
+      recognition.lang = 'es-MX';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        btn.classList.add('listening');
+        toast('Escuchando dirección...');
+      };
+      recognition.onresult = (ev) => {
+        const text = ev.results[0][0].transcript;
+        const input = document.getElementById('f-address');
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+      };
+      recognition.onerror = () => toast('No se escuchó bien. Intenta de nuevo o usa el micrófono del teclado.');
+      recognition.onend = () => btn.classList.remove('listening');
+      recognition.start();
+    });
+  }
+
+  // ==================== RENDERING ====================
+  function renderMap() {
+    if (!googleLoaded || !map) return;
+    markers.forEach(m => m.setMap(null));
+    polylines.forEach(p => p.setMap(null));
+    markers = [];
+    polylines = [];
+
+    const bounds = new google.maps.LatLngBounds();
+    let hasPoints = false;
+
+    if (state.settings.home) {
+      const pos = { lat: state.settings.home.lat, lng: state.settings.home.lng };
+      markers.push(new google.maps.Marker({
+        position: pos, map, title: 'Casa',
+        label: { text: 'C', color: '#fff', fontWeight: 'bold' },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE, scale: 12,
+          fillColor: '#0f172a', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2
+        }
+      }));
+      bounds.extend(pos);
+      hasPoints = true;
+    }
+
+    const pending = state.stops.filter(s => !s.done);
+    pending.forEach((s, idx) => {
+      const pos = { lat: s.lat, lng: s.lng };
+      markers.push(new google.maps.Marker({
+        position: pos, map, title: s.label,
+        label: { text: String(idx + 1), color: '#fff', fontWeight: 'bold', fontSize: '12px' },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE, scale: 12,
+          fillColor: s.priority ? '#d97706' : '#0f766e',
+          fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2
+        }
+      }));
+      bounds.extend(pos);
+      hasPoints = true;
+    });
+
+    (state.routeMeta.polylinePaths || []).forEach(path => {
+      if (path.length > 1) {
+        const line = new google.maps.Polyline({
+          path, geodesic: true, strokeColor: '#2563eb', strokeOpacity: 0.85, strokeWeight: 4, map
+        });
+        polylines.push(line);
+      }
+    });
+
+    if (hasPoints) map.fitBounds(bounds, 40);
+  }
+
+  function renderHeaderAndRoute() {
+    const pending = state.stops.filter(s => !s.done);
+    const done = state.stops.filter(s => s.done);
+
+    const km = (state.routeMeta.totalDistanceM / 1000).toFixed(1);
+    const dur = state.routeMeta.totalDurationSec ? formatMin(state.routeMeta.totalDurationSec) : '';
+    document.getElementById('header-stats').innerHTML =
+      `${pending.length} pendientes` + (dur ? `<br>${dur} · ${km} km` : '');
+
+    document.getElementById('home-indicator').textContent = state.settings.home
+      ? `🏠 ${state.settings.home.address.slice(0, 34)}${state.settings.home.address.length > 34 ? '…' : ''}`
+      : '🏠 Casa: Sin definir (ir a Ajustes)';
+
+    document.getElementById('dirty-banner').classList.toggle('show', !!state.routeMeta.dirty && pending.length > 0);
+    document.getElementById('pending-title').textContent = `Entregas pendientes (${pending.length})`;
+
+    const pendingEl = document.getElementById('pending-list');
+    if (!pending.length) {
+      pendingEl.innerHTML = `<div class="empty-state">No hay paradas pendientes.<br>Toca el botón <b>+</b> para agregar tu primera entrega.</div>`;
+    } else {
+      pendingEl.innerHTML = pending.map((s, idx) => {
+        const isNext = idx === 0;
+        const isLate = s.deadline && s.etaTime && s.etaTime > s.deadline;
+        const hasPhone = !!formatWaPhone(s.phone);
+
+        return `
+          <div class="card stop-card ${isNext ? 'next-stop' : ''}" data-id="${s.id}">
+            <div class="stop-top">
+              <div class="stop-badge ${s.priority ? 'priority' : ''}">${idx + 1}</div>
+              <div class="stop-info">
+                <div class="stop-name">${escapeHtml(s.label)}</div>
+                <div class="stop-addr">${escapeHtml(s.address)}</div>
+                <div class="stop-chips">
+                  ${s.etaTime ? `<span class="chip chip-eta">🕒 ${s.etaTime} (${formatMin(s.durationSec)})</span>` : ''}
+                  ${s.priority ? `<span class="chip chip-prio">⭐ Primero</span>` : ''}
+                  ${s.deadline ? `<span class="chip ${isLate ? 'chip-late' : ''}">${isLate ? '⚠️' : '⏰'} Antes de ${s.deadline}</span>` : ''}
+                </div>
+              </div>
+              <div class="stop-controls-mini">
+                ${idx > 0 ? `<button class="mini-icon-btn" data-act="up" data-id="${s.id}" title="Subir">▲</button>` : ''}
+                <button class="mini-icon-btn" data-act="edit" data-id="${s.id}" title="Editar">✏️</button>
+                <button class="mini-icon-btn" data-act="del" data-id="${s.id}" title="Quitar">🗑️</button>
+              </div>
+            </div>
+            <div class="stop-actions">
+              <a class="btn btn-nav" href="${buildNavUrl(s)}" target="_blank" rel="noopener">🧭 Navegar</a>
+              ${hasPhone
+                ? `<a class="btn btn-wa" href="${buildWaUrl(s, isNext)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+                   <a class="btn btn-call" href="tel:${escapeHtml(s.phone)}" title="Llamar">📞</a>`
+                : `<button class="btn-secondary" data-act="edit" data-id="${s.id}" style="flex:1;">+ Teléfono</button>`
+              }
+              <button class="btn-done" data-act="done" data-id="${s.id}">✅ Listo</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const doneSec = document.getElementById('done-section');
+    const doneEl = document.getElementById('done-list');
+    if (done.length) {
+      doneSec.style.display = 'block';
+      document.getElementById('done-title').textContent = `Entregadas (${done.length})`;
+      doneEl.style.display = doneVisible ? 'block' : 'none';
+      doneEl.innerHTML = done.map(s => `
+        <div class="card stop-card done-stop">
+          <div class="stop-top">
+            <div class="stop-badge done">✓</div>
+            <div class="stop-info">
+              <div class="stop-name">${escapeHtml(s.label)}</div>
+              <div class="stop-addr">${escapeHtml(s.address)}</div>
+            </div>
+            <button class="btn-secondary" data-act="undo" data-id="${s.id}" style="font-size:12px;padding:6px 9px;">Deshacer</button>
+          </div>
+        </div>
+      `).join('');
+    } else {
+      doneSec.style.display = 'none';
+    }
+  }
+
+  function renderClients() {
+    const q = document.getElementById('client-search').value.trim().toLowerCase();
+    const list = state.clients.filter(c =>
+      !q ||
+      c.label.toLowerCase().includes(q) ||
+      c.address.toLowerCase().includes(q) ||
+      (c.phone || '').includes(q)
+    );
+    document.getElementById('clients-count').textContent = `Directorio local (${list.length})`;
+    const el = document.getElementById('clients-list');
+
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state">Aún no tienes clientas guardadas.<br>Al agregar una parada a tu ruta se guardarán aquí automáticamente.</div>`;
+      return;
+    }
+
+    el.innerHTML = list.map(c => `
+      <div class="card">
+        <div class="stop-top">
+          <div class="stop-info">
+            <div class="stop-name">${escapeHtml(c.label)}</div>
+            <div class="stop-addr">${escapeHtml(c.address)}</div>
+            ${c.phone ? `<div class="helper-note">📱 ${escapeHtml(c.phone)}</div>` : ''}
+          </div>
+        </div>
+        <div class="stop-actions">
+          <button class="btn-primary" data-cact="add-route" data-id="${c.id}" style="flex:1;padding:9px;">+ Agregar a ruta</button>
+          <button class="btn-secondary" data-cact="edit" data-id="${c.id}">✏️</button>
+          <button class="btn-danger-soft" data-cact="del" data-id="${c.id}">🗑️</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderSettings() {
+    document.getElementById('set-apikey').value = state.settings.apiKey || '';
+    document.getElementById('set-country').value = state.settings.countryCode || '52';
+    document.getElementById('set-wa-template').value = state.settings.waTemplate || DEFAULT_WA_TEMPLATE;
+    if (state.settings.home) {
+      document.getElementById('set-home-input').value = state.settings.home.address;
+      document.getElementById('set-home-saved').textContent = `✅ Guardada (${state.settings.home.lat.toFixed(4)}, ${state.settings.home.lng.toFixed(4)})`;
+    }
+  }
+
+  function renderAll() {
+    renderHeaderAndRoute();
+    renderClients();
+    renderMap();
+  }
+
+  // ==================== MODAL HANDLERS ====================
+  function openModal(mode, item = null) {
+    modalMode = mode;
+    editingId = item ? item.id : null;
+    selectedLoc = item ? { address: item.address, lat: item.lat, lng: item.lng } : null;
+
+    const titles = {
+      'add-stop': 'Nueva parada en ruta',
+      'edit-stop': 'Editar parada',
+      'add-client': 'Nueva clienta frecuente',
+      'edit-client': 'Editar clienta'
+    };
+    document.getElementById('modal-title').textContent = titles[mode];
+    document.getElementById('f-address').value = item ? item.address : '';
+    document.getElementById('f-label').value = item ? item.label : '';
+    document.getElementById('f-phone').value = item ? (item.phone || '') : '';
+    document.getElementById('f-priority').checked = !!(item && item.priority);
+    document.getElementById('f-deadline').value = (item && item.deadline) || '';
+    document.getElementById('f-save-client').checked = (mode === 'add-stop');
+    document.getElementById('save-client-row').style.display = (mode === 'add-stop') ? 'flex' : 'none';
+    document.getElementById('route-only-fields').style.display = (mode === 'add-stop' || mode === 'edit-stop') ? 'block' : 'none';
+    document.getElementById('addr-suggestions').classList.remove('show');
+    document.getElementById('shortlink-warn').classList.remove('show');
+
+    updateCoordsStatus();
+    document.getElementById('stop-modal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('stop-modal').classList.remove('open');
+  }
+
+  function updateCoordsStatus() {
+    const el = document.getElementById('f-coords-status');
+    el.textContent = selectedLoc
+      ? `✅ Ubicación confirmada (${selectedLoc.lat.toFixed(4)}, ${selectedLoc.lng.toFixed(4)})`
+      : 'Selecciona una sugerencia de la lista o pega coordenadas.';
+  }
+
+  function saveModalData() {
+    const label = document.getElementById('f-label').value.trim();
+    const phone = document.getElementById('f-phone').value.trim();
+    const priority = document.getElementById('f-priority').checked;
+    const deadline = document.getElementById('f-deadline').value;
+
+    if (!selectedLoc) {
+      toast('Selecciona una dirección válida de la lista o pega coordenadas.');
+      return;
+    }
+    if (!label) {
+      toast('Escribe el nombre corto de la clienta.');
+      document.getElementById('f-label').focus();
+      return;
+    }
+
+    if (modalMode === 'add-stop') {
+      const stop = {
+        id: uid(), label, phone,
+        address: selectedLoc.address, lat: selectedLoc.lat, lng: selectedLoc.lng,
+        priority, deadline, done: false
+      };
+      state.stops.unshift(stop);
+      state.routeMeta.dirty = true;
+
+      if (document.getElementById('f-save-client').checked) {
+        upsertClient({ label: cleanClientName(label), phone, address: selectedLoc.address, lat: selectedLoc.lat, lng: selectedLoc.lng });
+      }
+      toast('Parada agregada a tu ruta');
+    } else if (modalMode === 'edit-stop') {
+      const s = state.stops.find(x => x.id === editingId);
+      if (s) {
+        const locChanged = (s.lat !== selectedLoc.lat || s.lng !== selectedLoc.lng || s.priority !== priority);
+        Object.assign(s, {
+          label, phone, address: selectedLoc.address, lat: selectedLoc.lat, lng: selectedLoc.lng, priority, deadline
+        });
+        if (locChanged) state.routeMeta.dirty = true;
+      }
+      toast('Parada actualizada');
+    } else if (modalMode === 'add-client') {
+      upsertClient({ label, phone, address: selectedLoc.address, lat: selectedLoc.lat, lng: selectedLoc.lng });
+      toast('Clienta guardada');
+    } else if (modalMode === 'edit-client') {
+      const c = state.clients.find(x => x.id === editingId);
+      if (c) Object.assign(c, { label, phone, address: selectedLoc.address, lat: selectedLoc.lat, lng: selectedLoc.lng });
+      toast('Clienta actualizada');
+    }
+
+    saveState();
+    renderAll();
+    closeModal();
+  }
+
+  function upsertClient(data) {
+    const existing = state.clients.find(c =>
+      c.address.toLowerCase() === data.address.toLowerCase() ||
+      (data.phone && c.phone && c.phone.replace(/\D/g, '') === data.phone.replace(/\D/g, ''))
+    );
+    if (existing) {
+      Object.assign(existing, data);
+    } else {
+      state.clients.unshift({ id: uid(), ...data });
+    }
+  }
+
+  // ==================== NAVIGATION & EVENTS ====================
+  function switchScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+    document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.screen === id));
+    document.getElementById('btn-open-add').style.display = (id === 'screen-route') ? 'inline-flex' : 'none';
+    if (id === 'screen-settings') renderSettings();
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  // Tabs
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchScreen(btn.dataset.screen));
+  });
+
+  // Map size toggle
+  document.getElementById('btn-toggle-map').addEventListener('click', () => {
+    const wrap = document.getElementById('map-wrapper');
+    if (mapState === 'normal') { mapState = 'expanded'; wrap.className = 'expanded'; }
+    else if (mapState === 'expanded') { mapState = 'collapsed'; wrap.className = 'collapsed'; }
+    else { mapState = 'normal'; wrap.className = ''; }
+    if (map) setTimeout(() => google.maps.event.trigger(map, 'resize'), 260);
+  });
+
+  // Optimize buttons
+  document.getElementById('btn-opt-home').addEventListener('click', () => runOptimization(false));
+  document.getElementById('btn-opt-gps').addEventListener('click', () => runOptimization(true));
+
+  // Clear route
+  document.getElementById('btn-clear-route').addEventListener('click', () => {
+    if (!state.stops.length) return;
+    if (confirm('¿Vaciar todas las paradas de la ruta de hoy? (Tus clientas frecuentes se mantienen guardadas)')) {
+      state.stops = [];
+      state.routeMeta = { totalDurationSec: 0, totalDistanceM: 0, polylinePaths: [], dirty: false, lastOptimizedAt: null };
+      saveState();
+      renderAll();
+      toast('Ruta limpiada');
+    }
+  });
+
+  // Toggle completed list
+  document.getElementById('btn-toggle-done').addEventListener('click', () => {
+    doneVisible = !doneVisible;
+    renderHeaderAndRoute();
+  });
+
+  // Stop card delegation
+  document.getElementById('screen-route').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const id = btn.dataset.id;
+    const idx = state.stops.findIndex(s => s.id === id);
+    if (idx === -1) return;
+
+    if (act === 'done') {
+      state.stops[idx].done = true;
+      toast('✅ Entrega completada');
+    } else if (act === 'undo') {
+      state.stops[idx].done = false;
+      state.routeMeta.dirty = true;
+    } else if (act === 'del') {
+      state.stops.splice(idx, 1);
+      state.routeMeta.dirty = true;
+      toast('Parada eliminada');
+    } else if (act === 'edit') {
+      openModal('edit-stop', state.stops[idx]);
+      return;
+    } else if (act === 'up') {
+      const pending = state.stops.filter(s => !s.done);
+      const done = state.stops.filter(s => s.done);
+      const pIdx = pending.findIndex(s => s.id === id);
+      if (pIdx > 0) {
+        [pending[pIdx - 1], pending[pIdx]] = [pending[pIdx], pending[pIdx - 1]];
+        state.stops = [...pending, ...done];
+      }
+    }
+    saveState();
+    renderAll();
+  });
+
+  // Clients screen delegation
+  document.getElementById('client-search').addEventListener('input', renderClients);
+  document.getElementById('btn-add-client-only').addEventListener('click', () => openModal('add-client'));
+  document.getElementById('clients-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cact]');
+    if (!btn) return;
+    const act = btn.dataset.cact;
+    const c = state.clients.find(x => x.id === btn.dataset.id);
+    if (!c) return;
+
+    if (act === 'add-route') {
+      // Abre el modal precargado para que puedas agregar nota/monto del pedido de hoy rápido
+      openModal('add-stop', { ...c, id: null, priority: false, deadline: '' });
+      document.getElementById('f-save-client').checked = false;
+      document.getElementById('f-label').focus();
+    } else if (act === 'edit') {
+      openModal('edit-client', c);
+    } else if (act === 'del') {
+      if (confirm(`¿Eliminar a "${c.label}" del directorio?`)) {
+        state.clients = state.clients.filter(x => x.id !== c.id);
+        saveState();
+        renderClients();
+      }
+    }
+  });
+
+  // Modal buttons
+  document.getElementById('btn-open-add').addEventListener('click', () => openModal('add-stop'));
+  document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+  document.getElementById('stop-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'stop-modal') closeModal();
+  });
+  document.getElementById('btn-save-stop').addEventListener('click', saveModalData);
+
+  // Address autocomplete for Stop Modal
+  setupAddressInput(
+    document.getElementById('f-address'),
+    document.getElementById('addr-suggestions'),
+    (loc) => { selectedLoc = loc; updateCoordsStatus(); },
+    document.getElementById('shortlink-warn')
+  );
+
+  // Address autocomplete for Home in Settings
+  setupAddressInput(
+    document.getElementById('set-home-input'),
+    document.getElementById('home-suggestions'),
+    (loc) => {
+      state.settings.home = loc;
+      saveState();
+      renderSettings();
+      renderAll();
+      toast('🏠 Dirección de casa guardada');
+    },
+    null
+  );
+
+  // Home GPS button
+  document.getElementById('btn-home-gps').addEventListener('click', async () => {
+    try {
+      toast('Obteniendo ubicación de tu casa...');
+      const pos = await getCurrentPositionPromise();
+      const address = await reverseGeocode(pos.lat, pos.lng);
+      state.settings.home = { address, lat: pos.lat, lng: pos.lng };
+      saveState();
+      renderSettings();
+      renderAll();
+      toast('🏠 Casa guardada por GPS');
+    } catch (e) { toast(e.message); }
+  });
+
+  // Save API Key
+  document.getElementById('btn-save-apikey').addEventListener('click', () => {
+    const key = document.getElementById('set-apikey').value.trim();
+    state.settings.apiKey = key;
+    saveState();
+    toast('Clave guardada. Recargando mapa...');
+    setTimeout(() => location.reload(), 600);
+  });
+
+  // Save WhatsApp prefs
+  document.getElementById('btn-save-prefs').addEventListener('click', () => {
+    state.settings.countryCode = document.getElementById('set-country').value.replace(/\D/g, '') || '52';
+    state.settings.waTemplate = document.getElementById('set-wa-template').value.trim() || DEFAULT_WA_TEMPLATE;
+    saveState();
+    toast('✅ Preferencias guardadas');
+  });
+
+  // Export / Import backup
+  document.getElementById('btn-export').addEventListener('click', () => {
+    const payload = {
+      clients: state.clients,
+      home: state.settings.home,
+      waTemplate: state.settings.waTemplate,
+      countryCode: state.settings.countryCode
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `rutago-respaldo-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  });
+
+  document.getElementById('btn-import').addEventListener('click', () => {
+    document.getElementById('import-file').click();
+  });
+
+  document.getElementById('import-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (Array.isArray(data.clients)) state.clients = data.clients;
+        if (data.home) state.settings.home = data.home;
+        if (data.waTemplate) state.settings.waTemplate = data.waTemplate;
+        if (data.countryCode) state.settings.countryCode = data.countryCode;
+        saveState();
+        renderSettings();
+        renderAll();
+        toast('✅ Respaldo importado');
+      } catch {
+        toast('Archivo de respaldo inválido');
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Init
+  setupVoiceButton();
+  renderAll();
+  if (state.settings.apiKey) loadGoogleMapsScript();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
