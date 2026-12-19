@@ -297,8 +297,17 @@
     .icon-square-btn {
       width: 46px; flex-shrink: 0; border-radius: 11px;
       border: 1.5px solid var(--border); background: #f8fafc;
-      font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-size: 19px; cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
+    .pin-pick-trigger {
+      margin-top: 8px; width: 100%;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 12px; border-radius: 10px;
+      background: #f0fdfa; color: var(--primary-dark);
+      border: 1.5px dashed #5eead4; font-size: 13px; font-weight: 800;
+      cursor: pointer; transition: 0.15s;
+    }
+    .pin-pick-trigger:active { transform: scale(0.98); background: #ccfbf1; }
 
     /* AUTOCOMPLETE */
     .ac-wrap { position: relative; }
@@ -454,6 +463,79 @@
       font-weight: 600; color: var(--text);
     }
     .check-row input { width: 18px; height: 18px; accent-color: var(--primary); flex-shrink: 0; }
+
+    /* FULLSCREEN MAP PICKER MODAL */
+    .picker-backdrop {
+      position: fixed; inset: 0; z-index: 160;
+      background: #fff; display: none; flex-direction: column;
+    }
+    .picker-backdrop.open { display: flex; }
+    .picker-header {
+      background: var(--primary); color: #fff;
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    .picker-header h3 { margin: 0; font-size: 16px; font-weight: 800; }
+    .picker-close {
+      width: 34px; height: 34px; border-radius: 50%; border: none;
+      background: rgba(255,255,255,0.2); color: #fff; font-size: 18px; cursor: pointer;
+    }
+    .picker-map-wrap {
+      position: relative; flex: 1; width: 100%; min-height: 260px; background: #cbd5e1;
+    }
+    #picker-map { width: 100%; height: 100%; }
+    .picker-controls {
+      position: absolute; top: 12px; right: 12px; z-index: 10;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .picker-float-btn {
+      background: rgba(255,255,255,0.96); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 8px 12px; font-size: 12.5px; font-weight: 800;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.22); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .picker-float-btn.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+    .picker-tip {
+      position: absolute; top: 12px; left: 12px; z-index: 10;
+      background: rgba(15, 23, 42, 0.82); color: #fff;
+      padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      pointer-events: none; max-width: 60%;
+    }
+    /* Center crosshair pin (Uber-style: never blocked by your finger) */
+    .picker-center-pin {
+      position: absolute; left: 50%; top: 50%; z-index: 8;
+      transform: translate(-50%, -100%);
+      pointer-events: none; transition: transform 0.14s ease;
+      filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.38));
+    }
+    .picker-map-wrap.dragging .picker-center-pin {
+      transform: translate(-50%, -118%) scale(1.06);
+    }
+    .picker-center-dot {
+      position: absolute; left: 50%; top: 50%; z-index: 7;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid #fff;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .picker-footer {
+      background: #fff; border-top: 1px solid var(--border);
+      padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+    }
+    .picker-addr {
+      font-size: 14px; font-weight: 800; color: var(--text);
+      line-height: 1.3; margin-bottom: 3px; word-break: break-word;
+    }
+    .picker-coords {
+      font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 10px;
+    }
 
     /* BOTTOM NAV */
     nav.bottom-nav {
@@ -701,13 +783,14 @@
       <div class="card">
         <h3>🏠 Dirección de tu Casa (Inicio y Fin)</h3>
         <div class="field ac-wrap">
-          <label for="set-home-input">Busca tu calle o usa tu ubicación actual</label>
+          <label for="set-home-input">Busca tu calle, pega un enlace o ubícala en el mapa</label>
           <div class="input-row">
             <div class="input-wrap">
               <input type="text" id="set-home-input" placeholder="Escribe calle y número..." autocomplete="off" />
               <button type="button" class="clear-btn" id="clear-home-input" aria-label="Limpiar">✕</button>
             </div>
             <button type="button" class="icon-square-btn" id="btn-home-gps" title="Usar GPS actual">🛰️</button>
+            <button type="button" class="icon-square-btn" id="btn-home-pick" title="Ubicar en mapa">📍</button>
           </div>
           <div class="suggestions" id="home-suggestions"></div>
           <div class="help-text" id="home-status">Aún no guardas tu dirección de casa.</div>
@@ -755,8 +838,8 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.1 Cloud</strong>
-            <div class="help-text" style="margin-top:2px;">Actualizaciones controladas sin perder tu ruta.</div>
+            <strong style="font-size:14px;">RutaGo v3.2 Cloud</strong>
+            <div class="help-text" style="margin-top:2px;">Enlaces cortos, Plus Codes y selector manual de pin.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
         </div>
@@ -773,16 +856,17 @@
       </div>
 
       <div class="field ac-wrap">
-        <label for="m-address">Dirección, enlace de Maps o coordenadas</label>
+        <label for="m-address">Dirección, enlace de WhatsApp/Maps, Plus Code o coordenadas</label>
         <div class="input-wrap">
-          <input type="text" id="m-address" placeholder="Escribe calle y número o pega coordenadas..." autocomplete="off" />
+          <input type="text" id="m-address" placeholder="Escribe calle o pega enlace de Maps/WhatsApp..." autocomplete="off" />
           <button type="button" class="clear-btn" id="clear-m-address" aria-label="Limpiar">✕</button>
         </div>
-        <div class="help-text" id="m-addr-status">Selecciona una sugerencia de la lista o pega coordenadas.</div>
-        <div class="warn-box" id="m-short-warn">
-          ⚠️ Los enlaces cortos (<b>maps.app.goo.gl</b>) no muestran coordenadas directas. Ábrelo en Google Maps, toca el pin para ver la dirección o las coordenadas y pégalas aquí.
-        </div>
+        <div class="help-text" id="m-addr-status">Pega un enlace de Google Maps/WhatsApp, busca una calle o ubica el pin en el mapa.</div>
+        <div class="warn-box" id="m-short-warn"></div>
         <div class="suggestions" id="m-suggestions"></div>
+        <button type="button" class="pin-pick-trigger" id="btn-open-picker">
+          📍 Ubicar o mover pin en el mapa
+        </button>
       </div>
 
       <div class="field">
@@ -814,6 +898,32 @@
       </label>
 
       <button type="button" class="btn btn-primary btn-block" id="btn-save-modal">Guardar parada</button>
+    </div>
+  </div>
+
+  <!-- ==================== SELECTOR MANUAL DE PIN EN EL MAPA ==================== -->
+  <div class="picker-backdrop" id="picker-backdrop" role="dialog" aria-modal="true">
+    <div class="picker-header">
+      <h3>📍 Mueve el mapa o toca la casa</h3>
+      <button type="button" class="picker-close" id="btn-close-picker" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="picker-map-wrap" id="picker-map-wrap">
+      <div id="picker-map"></div>
+      <div class="picker-tip">Arrastra el mapa o toca el punto exacto</div>
+      <div class="picker-controls">
+        <button type="button" class="picker-float-btn" id="btn-picker-sat">🛰️ Satélite</button>
+        <button type="button" class="picker-float-btn" id="btn-picker-gps">🎯 Mi GPS</button>
+      </div>
+      <div class="picker-center-dot"></div>
+      <svg class="picker-center-pin" width="42" height="52" viewBox="0 0 42 52" aria-hidden="true">
+        <path d="M21 2C10.5 2 2 10.5 2 21c0 14.2 19 29 19 29s19-14.8 19-29C40 10.5 31.5 2 21 2z" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
+        <circle cx="21" cy="20" r="7" fill="#ffffff"/>
+      </svg>
+    </div>
+    <div class="picker-footer">
+      <div class="picker-addr" id="picker-addr">Moviendo ubicación...</div>
+      <div class="picker-coords" id="picker-coords">—</div>
+      <button type="button" class="btn btn-primary btn-block" id="btn-confirm-picker">✅ Usar esta ubicación</button>
     </div>
   </div>
 
@@ -874,6 +984,8 @@
       messagingSenderId: "68368719599",
       appId: "1:68368719599:web:8932561ab3bed25b79c51a"
     };
+
+    const LINK_RESOLVER_URL = 'https://rutago-links.delfinocm.workers.dev';
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -938,6 +1050,31 @@
     let modalLinkedClientId = null;
     let modalMatchingStopIds = [];
     let authTabMode = 'login';
+
+    // Estado del selector manual de pin en el mapa
+    let pickerMap = null;
+    let pickerTarget = 'modal'; // 'modal' | 'home'
+    let pickerCoords = null;
+    let pickerAddress = '';
+    let pickerGeoTimer = null;
+    let pickerIsSatellite = false;
+    let pickerReqSeq = 0;
+
+    // Capturar enlace recibido desde "Compartir → RutaGo" (Android Web Share Target)
+    let pendingSharePayload = null;
+    (function captureInitialShare() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const sUrl = (params.get('share_url') || '').trim();
+        const sText = (params.get('share_text') || '').trim();
+        const sTitle = (params.get('share_title') || '').trim();
+        const combined = [sUrl, sText, sTitle].filter(Boolean).join(' ').trim();
+        if (combined) {
+          pendingSharePayload = { url: sUrl, text: sText, title: sTitle, combined };
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      } catch (e) {}
+    })();
 
     /* ==================== HELPERS ==================== */
     function uid() {
@@ -1118,6 +1255,13 @@
       update();
     }
 
+    function updateModalPickerButton() {
+      const btn = document.getElementById('btn-open-picker');
+      btn.textContent = modalLoc
+        ? '📍 Ajustar pin en el mapa'
+        : '📍 Ubicar pin manualmente en el mapa';
+    }
+
     /* ==================== CAPA CLOUD (FIRESTORE) ==================== */
     function userConfigRef() {
       return doc(db, 'users', currentUser.uid, 'meta', 'config');
@@ -1150,6 +1294,22 @@
       unsubscribers = [];
     }
 
+    function consumePendingShare() {
+      if (!pendingSharePayload || !currentUser) return;
+      const payload = pendingSharePayload;
+      pendingSharePayload = null;
+      switchView('route');
+      openModal('add-stop');
+      const addrInp = document.getElementById('m-address');
+      const targetText = payload.url || payload.text || payload.combined;
+      addrInp.value = targetText;
+      syncClearBtn(addrInp, document.getElementById('clear-m-address'));
+      if (payload.title && !/^https?:\/\//i.test(payload.title) && !/google maps/i.test(payload.title)) {
+        document.getElementById('m-label').value = payload.title;
+      }
+      addrInp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
     function startCloudListeners(user) {
       stopCloudListeners();
       document.getElementById('account-email').textContent = user.email || user.displayName || 'Cuenta activa';
@@ -1176,6 +1336,9 @@
           loadGoogleMaps();
         } else {
           renderMap();
+        }
+        if (pendingSharePayload) {
+          setTimeout(consumePendingShare, 250);
         }
       }, (err) => {
         console.error('Config listener error:', err);
@@ -1344,26 +1507,101 @@
       }
     });
 
-    /* ==================== COORDENADAS Y GEOCODING ==================== */
-    function parseCoordsOrUrl(text) {
-      const t = (text || '').trim();
-      if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(t)) return { shortLink: true };
+    /* ==================== LECTOR INTELIGENTE DE ENLACES, PLUS CODES Y COORDENADAS ==================== */
+    function extractDirectCoords(text) {
+      if (!text) return null;
+      let decoded = text;
+      try { decoded = decodeURIComponent(text); } catch (e) {}
+      const sources = [decoded, text];
 
       const patterns = [
-        /@(-?\d+\.\d+),(-?\d+\.\d+)/,
-        /[?&](?:q|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/,
-        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-        /^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/
+        /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
+        /[?&](?:q|ll|sll|center|destination)=(?:loc:)?(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
+        /\/search\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
+        /\/place\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
+        /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
+        /(?:^|[\s(])(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})(?:$|[\s),])/
       ];
-      for (const p of patterns) {
-        const m = t.match(p);
-        if (m) {
-          const lat = parseFloat(m[1]);
-          const lng = parseFloat(m[2]);
-          if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+
+      for (const src of sources) {
+        for (const p of patterns) {
+          const m = src.match(p);
+          if (m) {
+            const lat = parseFloat(m[1]);
+            const lng = parseFloat(m[2]);
+            if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
+              return { lat, lng };
+            }
+          }
         }
       }
       return null;
+    }
+
+    function extractSupportedMapUrl(text) {
+      const m = (text || '').match(
+        /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.apple\.com)[^\s<>"']*/i
+      );
+      if (!m) return null;
+      return m[0].replace(/[),.;]+$/, '');
+    }
+
+    function detectPlusCode(text) {
+      const t = (text || '').trim();
+      if (/https?:\/\//i.test(t)) return null;
+      const m = t.match(/\b([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})\b/i);
+      if (!m) return null;
+      return { code: m[1].toUpperCase(), fullText: t };
+    }
+
+    async function resolveShortLinkViaWorker(urlStr) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(`${LINK_RESOLVER_URL}/?url=${encodeURIComponent(urlStr)}`, {
+          signal: controller.signal
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || data.lat === undefined || data.lng === undefined) {
+          throw new Error(data.error || 'No se pudieron leer las coordenadas de ese enlace.');
+        }
+        return { lat: Number(data.lat), lng: Number(data.lng) };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function geocodePlusCode(plusObj) {
+      if (!(window.google && google.maps && google.maps.Geocoder)) {
+        throw new Error('Carga primero el mapa con tu API Key en Ajustes.');
+      }
+      let query = plusObj.fullText;
+      const beforePlus = plusObj.code.split('+')[0];
+      // Si es Plus Code corto (4 dígitos) sin ciudad escrita, agrega referencia de la ciudad de Casa
+      if (beforePlus.length <= 4 && query.length <= plusObj.code.length + 2) {
+        const homeAddr = state.settings.home?.address || '';
+        const cityPart = homeAddr.split(',').slice(-3).join(',').trim() || 'Ciudad Juárez, Chih., México';
+        query = `${plusObj.code} ${cityPart}`;
+      }
+      const geocoder = new google.maps.Geocoder();
+      const req = { address: query };
+      if (state.settings.home) {
+        const h = state.settings.home;
+        req.bounds = new google.maps.LatLngBounds(
+          { lat: h.lat - 0.25, lng: h.lng - 0.25 },
+          { lat: h.lat + 0.25, lng: h.lng + 0.25 }
+        );
+      }
+      const res = await geocoder.geocode(req);
+      if (res.results && res.results[0]) {
+        const r = res.results[0];
+        return {
+          address: r.formatted_address,
+          lat: r.geometry.location.lat(),
+          lng: r.geometry.location.lng()
+        };
+      }
+      throw new Error('No se encontró ese Plus Code.');
     }
 
     async function reverseGeocode(lat, lng) {
@@ -1371,8 +1609,11 @@
         try {
           const geocoder = new google.maps.Geocoder();
           const res = await geocoder.geocode({ location: { lat: Number(lat), lng: Number(lng) } });
-          if (res.results && res.results[0]) {
-            return res.results[0].formatted_address;
+          if (res.results && res.results.length) {
+            const best =
+              res.results.find((r) => !(r.types || []).includes('plus_code')) ||
+              res.results[0];
+            return best.formatted_address;
           }
         } catch (e) { console.error(e); }
       }
@@ -1430,47 +1671,107 @@
       };
     }
 
-    function setupAddressInput(inputEl, listEl, onSelect, shortWarnEl, clearBtnEl) {
+    function setupAddressInput(inputEl, listEl, onSelect, warnEl, clearBtnEl, statusEl) {
       let lastLen = 0;
+      let reqSeq = 0;
       inputEl.addEventListener('focus', () => { lastLen = inputEl.value.length; });
+
       inputEl.addEventListener('input', (e) => {
         const raw = inputEl.value;
         const val = raw.trim();
         const isDeleting = (e.inputType && e.inputType.startsWith('delete')) || raw.length < lastLen;
         lastLen = raw.length;
+        const currentReq = ++reqSeq;
+
         if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
-        if (shortWarnEl) shortWarnEl.classList.remove('show');
+        if (warnEl) { warnEl.classList.remove('show'); warnEl.textContent = ''; }
         clearTimeout(activeDebounce);
 
         if (!val) { listEl.classList.remove('show'); return; }
 
-        const parsed = parseCoordsOrUrl(val);
-        if (parsed?.shortLink) {
-          listEl.classList.remove('show');
-          if (shortWarnEl) shortWarnEl.classList.add('show');
-          return;
-        }
-        if (parsed?.lat !== undefined) {
+        // 1. Coordenadas directas (texto plano o dentro de una URL larga)
+        const directCoords = extractDirectCoords(val);
+        if (directCoords) {
           listEl.classList.remove('show');
           if (isDeleting) return;
-          activeDebounce = setTimeout(() => {
+          activeDebounce = setTimeout(async () => {
+            if (currentReq !== reqSeq) return;
+            if (statusEl) statusEl.textContent = '⏳ Coordenadas detectadas, buscando calle...';
             toast('Coordenadas detectadas, buscando calle...');
-            reverseGeocode(parsed.lat, parsed.lng).then((address) => {
-              if (inputEl.value.trim() !== val) return;
-              onSelect({ address, lat: parsed.lat, lng: parsed.lng });
+            const address = await reverseGeocode(directCoords.lat, directCoords.lng);
+            if (currentReq !== reqSeq) return;
+            inputEl.value = address;
+            lastLen = address.length;
+            if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
+            onSelect({ address, lat: directCoords.lat, lng: directCoords.lng }, 'coords');
+          }, 350);
+          return;
+        }
+
+        // 2. Enlace corto de WhatsApp / Google Maps / Apple Maps → Cloudflare Worker
+        const mapUrl = extractSupportedMapUrl(val);
+        if (mapUrl) {
+          listEl.classList.remove('show');
+          if (isDeleting) return;
+          activeDebounce = setTimeout(async () => {
+            if (currentReq !== reqSeq) return;
+            if (statusEl) statusEl.textContent = '⏳ Leyendo enlace de ubicación...';
+            toast('Leyendo enlace de Google Maps...');
+            try {
+              const coords = await resolveShortLinkViaWorker(mapUrl);
+              if (currentReq !== reqSeq) return;
+              const address = await reverseGeocode(coords.lat, coords.lng);
+              if (currentReq !== reqSeq) return;
               inputEl.value = address;
               lastLen = address.length;
               if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
-            });
-          }, 600);
+              onSelect({ address, lat: coords.lat, lng: coords.lng }, 'link');
+              toast('✅ Enlace resuelto (puedes ajustar el pin si gustas)');
+            } catch (err) {
+              if (currentReq !== reqSeq) return;
+              if (warnEl) {
+                warnEl.textContent = `⚠️ ${err.message} También puedes usar el botón "Ubicar o mover pin en el mapa".`;
+                warnEl.classList.add('show');
+              }
+              if (statusEl) statusEl.textContent = 'No se pudo leer el enlace automáticamente.';
+              toast('No se pudo leer el enlace.');
+            }
+          }, 250);
+          return;
+        }
+
+        // 3. Plus Code (ej. MHF5+8J Juárez)
+        const plusObj = detectPlusCode(val);
+        if (plusObj) {
+          listEl.classList.remove('show');
+          if (isDeleting) return;
+          activeDebounce = setTimeout(async () => {
+            if (currentReq !== reqSeq) return;
+            if (statusEl) statusEl.textContent = '⏳ Resolviendo Plus Code...';
+            try {
+              const loc = await geocodePlusCode(plusObj);
+              if (currentReq !== reqSeq) return;
+              inputEl.value = loc.address;
+              lastLen = loc.address.length;
+              if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
+              onSelect(loc, 'pluscode');
+              toast('✅ Plus Code ubicado');
+            } catch (err) {
+              if (currentReq !== reqSeq) return;
+              toast(err.message);
+            }
+          }, 500);
           return;
         }
 
         if (val.length < 3) { listEl.classList.remove('show'); return; }
 
+        // 4. Autocompletado de calles (Places API New)
         activeDebounce = setTimeout(async () => {
+          if (currentReq !== reqSeq) return;
           try {
             const items = await fetchAutocomplete(val);
+            if (currentReq !== reqSeq) return;
             if (!items.length) { listEl.classList.remove('show'); return; }
             listEl.innerHTML = items.map((it) => `
               <div class="suggestion-item" data-id="${escapeHtml(it.placeId)}">
@@ -1488,7 +1789,7 @@
                   inputEl.value = loc.address;
                   lastLen = loc.address.length;
                   if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
-                  onSelect(loc);
+                  onSelect(loc, 'places');
                 } catch (err) {
                   toast(err.message);
                 }
@@ -1515,7 +1816,153 @@
       });
     }
 
-    /* ==================== GOOGLE MAPS ==================== */
+    /* ==================== SELECTOR MANUAL DE PIN EN EL MAPA ==================== */
+    function updatePickerReadout() {
+      if (!pickerCoords) return;
+      document.getElementById('picker-coords').textContent =
+        `${pickerCoords.lat.toFixed(6)}, ${pickerCoords.lng.toFixed(6)}`;
+      document.getElementById('picker-addr').textContent = 'Buscando dirección cercana...';
+
+      clearTimeout(pickerGeoTimer);
+      const seq = ++pickerReqSeq;
+      pickerGeoTimer = setTimeout(async () => {
+        const addr = await reverseGeocode(pickerCoords.lat, pickerCoords.lng);
+        if (seq !== pickerReqSeq) return;
+        pickerAddress = addr;
+        document.getElementById('picker-addr').textContent = addr;
+      }, 360);
+    }
+
+    function openMapPicker(target) {
+      if (!(window.google && google.maps)) {
+        toast('Primero guarda tu clave de Google Maps en Ajustes.');
+        return;
+      }
+      pickerTarget = target;
+      let startPos;
+      let startZoom = 17;
+
+      if (target === 'modal' && modalLoc) {
+        startPos = { lat: Number(modalLoc.lat), lng: Number(modalLoc.lng) };
+        startZoom = 18;
+      } else if (target === 'home' && state.settings.home) {
+        startPos = { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) };
+        startZoom = 18;
+      } else if (state.settings.home) {
+        startPos = { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) };
+        startZoom = 14;
+      } else {
+        startPos = { lat: 31.6904, lng: -106.4245 };
+        startZoom = 13;
+      }
+
+      document.getElementById('picker-backdrop').classList.add('open');
+
+      if (!pickerMap) {
+        pickerMap = new google.maps.Map(document.getElementById('picker-map'), {
+          center: startPos,
+          zoom: startZoom,
+          mapTypeId: pickerIsSatellite ? 'hybrid' : 'roadmap',
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+          gestureHandling: 'greedy'
+        });
+
+        const wrapEl = document.getElementById('picker-map-wrap');
+        pickerMap.addListener('dragstart', () => wrapEl.classList.add('dragging'));
+        pickerMap.addListener('dragend', () => wrapEl.classList.remove('dragging'));
+        pickerMap.addListener('click', (e) => {
+          if (e.latLng) pickerMap.panTo(e.latLng);
+        });
+        pickerMap.addListener('idle', () => {
+          wrapEl.classList.remove('dragging');
+          const c = pickerMap.getCenter();
+          if (!c) return;
+          pickerCoords = { lat: c.lat(), lng: c.lng() };
+          updatePickerReadout();
+        });
+      } else {
+        setTimeout(() => {
+          google.maps.event.trigger(pickerMap, 'resize');
+          pickerMap.setCenter(startPos);
+          pickerMap.setZoom(startZoom);
+          pickerCoords = { ...startPos };
+          updatePickerReadout();
+        }, 80);
+      }
+
+      pickerCoords = { ...startPos };
+      pickerAddress = '';
+      updatePickerReadout();
+    }
+
+    function closeMapPicker() {
+      document.getElementById('picker-backdrop').classList.remove('open');
+    }
+
+    document.getElementById('btn-open-picker').addEventListener('click', () => openMapPicker('modal'));
+    document.getElementById('btn-home-pick').addEventListener('click', () => openMapPicker('home'));
+    document.getElementById('btn-close-picker').addEventListener('click', closeMapPicker);
+
+    document.getElementById('btn-picker-sat').addEventListener('click', () => {
+      pickerIsSatellite = !pickerIsSatellite;
+      const btn = document.getElementById('btn-picker-sat');
+      btn.classList.toggle('active', pickerIsSatellite);
+      btn.textContent = pickerIsSatellite ? '🗺️ Mapa' : '🛰️ Satélite';
+      if (pickerMap) {
+        pickerMap.setMapTypeId(pickerIsSatellite ? 'hybrid' : 'roadmap');
+      }
+    });
+
+    document.getElementById('btn-picker-gps').addEventListener('click', async () => {
+      try {
+        toast('Buscando tu ubicación GPS...');
+        const pos = await getCurrentPositionPromise();
+        if (pickerMap) {
+          pickerMap.setCenter(pos);
+          pickerMap.setZoom(18);
+        }
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    document.getElementById('btn-confirm-picker').addEventListener('click', async () => {
+      if (!pickerCoords) return;
+      const btn = document.getElementById('btn-confirm-picker');
+      btn.disabled = true;
+      try {
+        const finalAddr = pickerAddress || await reverseGeocode(pickerCoords.lat, pickerCoords.lng);
+        const picked = {
+          address: finalAddr,
+          lat: Number(pickerCoords.lat),
+          lng: Number(pickerCoords.lng)
+        };
+
+        if (pickerTarget === 'modal') {
+          modalLoc = picked;
+          const addrInp = document.getElementById('m-address');
+          addrInp.value = finalAddr;
+          syncClearBtn(addrInp, document.getElementById('clear-m-address'));
+          document.getElementById('m-suggestions').classList.remove('show');
+          document.getElementById('m-short-warn').classList.remove('show');
+          document.getElementById('m-addr-status').textContent =
+            `✅ Pin elegido en el mapa (${picked.lat.toFixed(5)}, ${picked.lng.toFixed(5)})`;
+          updateModalPickerButton();
+          toast('📍 Pin capturado');
+        } else if (pickerTarget === 'home') {
+          state.settings.home = picked;
+          await saveConfigPatch({ settings: state.settings });
+          toast('🏠 Casa guardada desde el mapa');
+        }
+        closeMapPicker();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    /* ==================== GOOGLE MAPS PRINCIPAL ==================== */
     function loadGoogleMaps() {
       const key = (state.settings.apiKey || '').trim();
       const ph = document.getElementById('map-placeholder');
@@ -1578,7 +2025,6 @@
       const isGpsMode = Boolean(state.routeMeta?.originMode === 'gps' && state.routeMeta?.originPoint);
       const includeHomeInBounds = !isGpsMode || Boolean(state.routeMeta?.returnHome) || pending.length === 0;
 
-      // 1. Marcador de Casa
       if (state.settings.home) {
         const homePos = { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) };
         const hm = new google.maps.Marker({
@@ -1594,7 +2040,6 @@
         }
       }
 
-      // 2. Punto azul de inicio cuando se calculó "Desde GPS"
       if (isGpsMode) {
         const gpsPos = {
           lat: Number(state.routeMeta.originPoint.lat),
@@ -1632,7 +2077,6 @@
         hasPoints = true;
       }
 
-      // 3. Marcadores de paradas pendientes
       let matchedFocusMarker = null;
       pending.forEach((stop, idx) => {
         const pos = { lat: Number(stop.lat), lng: Number(stop.lng) };
@@ -1667,7 +2111,6 @@
         }
       });
 
-      // 4. Trayectoria azul de la ruta
       if (state.routeMeta?.encodedPolyline && google.maps.geometry?.encoding) {
         const path = google.maps.geometry.encoding.decodePath(state.routeMeta.encodedPolyline);
         routePolyline = new google.maps.Polyline({
@@ -1682,7 +2125,6 @@
         hasPoints = true;
       }
 
-      // 5. Enfoque automático al pin recién creado / verificado
       const fitBtn = document.getElementById('btn-fit-route');
       if (focusedPin) {
         fitBtn.classList.add('show');
@@ -2375,7 +2817,6 @@
       document.getElementById('btn-save-modal').textContent = isClient ? 'Guardar clienta' : 'Guardar parada';
       document.getElementById('m-pos-wrap').style.display = isClient ? 'none' : 'block';
 
-      // Configurar casilla inteligente de sincronización bidireccional (Opción A)
       const syncWrap = document.getElementById('m-sync-wrap');
       const syncCheck = document.getElementById('m-sync-check');
       const syncLabel = document.getElementById('m-sync-label');
@@ -2424,7 +2865,8 @@
       document.getElementById('m-short-warn').classList.remove('show');
       document.getElementById('m-addr-status').textContent = modalLoc
         ? `✅ Ubicación lista (${Number(modalLoc.lat).toFixed(4)}, ${Number(modalLoc.lng).toFixed(4)})`
-        : 'Selecciona una sugerencia de la lista o pega coordenadas.';
+        : 'Pega un enlace de Google Maps/WhatsApp, busca una calle o ubica el pin en el mapa.';
+      updateModalPickerButton();
 
       document.getElementById('modal-backdrop').classList.add('open');
       setTimeout(() => addrInp.focus(), 120);
@@ -2574,7 +3016,7 @@
 
     document.getElementById('btn-save-modal').addEventListener('click', async () => {
       if (!modalLoc) {
-        toast('Selecciona una dirección de la lista o pega coordenadas válidas.');
+        toast('Selecciona una dirección, pega un enlace o ubica el pin en el mapa.');
         return;
       }
       const label = document.getElementById('m-label').value.trim() || modalLoc.address.split(',')[0];
@@ -2642,7 +3084,6 @@
             batch.set(userConfigRef(), { routeDirty: true, updatedAt: now }, { merge: true });
           }
 
-          // Preparar zoom automático antes de escribir para que el mapa enfoque al instante
           focusedPin = {
             lat: Number(modalLoc.lat),
             lng: Number(modalLoc.lng),
@@ -2968,9 +3409,10 @@
 
     bindClearButton('m-address', 'clear-m-address', () => {
       modalLoc = null;
+      updateModalPickerButton();
       document.getElementById('m-suggestions').classList.remove('show');
       document.getElementById('m-short-warn').classList.remove('show');
-      document.getElementById('m-addr-status').textContent = 'Selecciona una sugerencia de la lista o pega coordenadas.';
+      document.getElementById('m-addr-status').textContent = 'Pega un enlace de Google Maps/WhatsApp, busca una calle o ubica el pin en el mapa.';
     });
     bindClearButton('set-home-input', 'clear-home-input', () => {
       document.getElementById('home-suggestions').classList.remove('show');
@@ -2980,13 +3422,18 @@
     setupAddressInput(
       document.getElementById('m-address'),
       document.getElementById('m-suggestions'),
-      (loc) => {
+      (loc, source) => {
         modalLoc = loc;
+        updateModalPickerButton();
+        const tag = source === 'link'
+          ? 'Enlace resuelto'
+          : (source === 'pluscode' ? 'Plus Code ubicado' : 'Ubicación lista');
         document.getElementById('m-addr-status').textContent =
-          `✅ Ubicación lista (${Number(loc.lat).toFixed(4)}, ${Number(loc.lng).toFixed(4)})`;
+          `✅ ${tag} (${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)})`;
       },
       document.getElementById('m-short-warn'),
-      document.getElementById('clear-m-address')
+      document.getElementById('clear-m-address'),
+      document.getElementById('m-addr-status')
     );
 
     setupAddressInput(
@@ -2998,7 +3445,8 @@
         toast('🏠 Dirección de casa sincronizada');
       },
       null,
-      document.getElementById('clear-home-input')
+      document.getElementById('clear-home-input'),
+      document.getElementById('home-status')
     );
 
     /* ==================== ACTUALIZACIONES CONTROLADAS (PWA) ==================== */

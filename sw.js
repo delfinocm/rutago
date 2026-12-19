@@ -1,4 +1,4 @@
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 const CACHE_NAME = `rutago-v3-cache-${APP_VERSION}`;
 const CORE_HTML = '/rutago/index.html';
 const CORE_ROOT = '/rutago/';
@@ -114,6 +114,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
+  // Cache-first únicamente para los archivos estáticos del SDK de Firebase
   if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
     event.respondWith((async () => {
       const cached = await caches.match(req);
@@ -132,6 +133,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Nunca interceptar Google Maps, Firebase Auth/Firestore, Cloudflare Worker ni otras rutas
   const isOwnAppPath = url.pathname === '/rutago' || url.pathname.startsWith('/rutago/');
   if (
     url.origin !== self.location.origin ||
@@ -141,6 +143,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Navegación principal (incluyendo ?share_url=... desde Compartir en Android)
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cached = await getCachedAppShell();
@@ -167,6 +170,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Recursos estáticos locales
   event.respondWith((async () => {
     try {
       const activeCache = await caches.open(CACHE_NAME);
