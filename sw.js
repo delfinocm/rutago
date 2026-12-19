@@ -1,4 +1,4 @@
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.1';
 const CACHE_NAME = `rutago-v3-cache-${APP_VERSION}`;
 const CORE_HTML = '/rutago/index.html';
 const CORE_ROOT = '/rutago/';
@@ -57,7 +57,6 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    // 1. Archivo principal obligatorio
     const rawHtml = await fetchWithTimeout(CORE_HTML, { cache: 'reload' }, 10000);
     if (!rawHtml || !rawHtml.ok) {
       throw new Error('No se pudo descargar index.html');
@@ -66,7 +65,6 @@ self.addEventListener('install', (event) => {
     await cache.put(CORE_HTML, cleanHtml.clone());
     await cache.put(CORE_ROOT, cleanHtml.clone());
 
-    // 2. Recursos locales opcionales
     await Promise.all(
       OPTIONAL_ASSETS.map(async (url) => {
         try {
@@ -79,7 +77,6 @@ self.addEventListener('install', (event) => {
       })
     );
 
-    // 3. Módulos estáticos de Firebase para garantizar apertura en Modo Avión
     await Promise.all(
       FIREBASE_SDK_URLS.map(async (url) => {
         try {
@@ -117,7 +114,6 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Cache-first únicamente para los archivos estáticos del SDK de Firebase
   if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
     event.respondWith((async () => {
       const cached = await caches.match(req);
@@ -136,7 +132,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Nunca interceptar APIs de Google Maps, Firebase Auth/Firestore ni otras rutas (como /rutago-v2/)
   const isOwnAppPath = url.pathname === '/rutago' || url.pathname.startsWith('/rutago/');
   if (
     url.origin !== self.location.origin ||
@@ -146,7 +141,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegación principal: abre desde memoria local
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cached = await getCachedAppShell();
@@ -173,7 +167,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Recursos estáticos locales
   event.respondWith((async () => {
     try {
       const activeCache = await caches.open(CACHE_NAME);
