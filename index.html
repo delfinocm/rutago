@@ -134,12 +134,15 @@
     }
     .brand { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 18px; min-width: 0; }
     .sync-badge {
-      background: rgba(255, 255, 255, 0.18); color: #fff;
-      font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 999px;
       letter-spacing: 0.2px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
+      cursor: pointer; font-family: inherit;
     }
-    .sync-badge.offline { background: #b45309; }
-    .sync-badge.syncing { background: #0284c7; }
+    .sync-badge:active { transform: scale(0.95); }
+    .sync-badge.offline { background: #b45309; border-color: rgba(255,255,255,0.3); }
+    .sync-badge.syncing { background: #0284c7; border-color: rgba(255,255,255,0.3); }
     .header-stats { text-align: right; font-size: 12px; line-height: 1.3; opacity: 0.96; flex-shrink: 0; }
     .header-stats strong { display: block; font-size: 13px; }
 
@@ -340,7 +343,7 @@
       padding: 12px; margin-bottom: 10px; box-shadow: var(--shadow);
       width: 100%; max-width: 100%;
     }
-    .stop-card.done { opacity: 0.65; background: #f8fafc; }
+    .stop-card.done { opacity: 0.72; background: #f8fafc; }
     .stop-top { display: flex; align-items: flex-start; gap: 10px; }
     .stop-num {
       width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
@@ -351,7 +354,7 @@
     }
     .stop-num.pin-start { background: var(--accent); }
     .stop-num.pin-end { background: var(--purple); }
-    .stop-num.done-num { background: #94a3b8; }
+    .stop-num.done-num { background: #16a34a; }
 
     .stop-info { flex: 1; min-width: 0; }
     .stop-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -361,6 +364,10 @@
     }
     .pin-chip.start { background: var(--accent-soft); color: #92400e; }
     .pin-chip.end { background: var(--purple-soft); color: var(--purple); }
+    .done-time-chip {
+      font-size: 11px; font-weight: 700; color: #15803d;
+      background: #dcfce7; padding: 2px 7px; border-radius: 999px;
+    }
 
     .stop-addr { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.3; word-break: break-word; }
     .stop-meta {
@@ -505,7 +512,6 @@
       padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
       pointer-events: none; max-width: 60%;
     }
-    /* Center crosshair pin (Uber-style: never blocked by your finger) */
     .picker-center-pin {
       position: absolute; left: 50%; top: 50%; z-index: 8;
       transform: translate(-50%, -100%);
@@ -598,6 +604,13 @@
     .account-email {
       font-weight: 800; font-size: 14px; color: var(--text); word-break: break-all;
     }
+    .account-uid {
+      font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px;
+    }
+    .account-actions {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;
+    }
   </style>
 </head>
 <body>
@@ -655,7 +668,7 @@
   <header>
     <div class="brand">
       <span>📍 RutaGo</span>
-      <span class="sync-badge" id="sync-badge">☁️ Nube</span>
+      <button type="button" class="sync-badge" id="sync-badge" title="Toca para sincronizar ahora">☁️ Nube</button>
     </div>
     <div class="header-stats" id="header-stats">
       <strong>0 pendientes</strong>
@@ -761,11 +774,13 @@
     <div class="container">
       <div class="card">
         <h3>☁️ Cuenta sincronizada</h3>
-        <div class="version-row">
-          <div style="min-width:0;">
-            <div class="account-email" id="account-email">—</div>
-            <div class="help-text" id="account-sync-detail" style="margin-top:2px;">Sincronización en tiempo real activa.</div>
-          </div>
+        <div>
+          <div class="account-email" id="account-email">—</div>
+          <div class="account-uid" id="account-uid"></div>
+          <div class="help-text" id="account-sync-detail" style="margin-top:4px;">Sincronización en tiempo real activa.</div>
+        </div>
+        <div class="account-actions">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-force-sync" style="flex:1;">🔄 Sincronizar ahora</button>
           <button type="button" class="btn btn-danger btn-sm" id="btn-logout">Salir</button>
         </div>
       </div>
@@ -838,8 +853,8 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.2 Cloud</strong>
-            <div class="help-text" style="margin-top:2px;">Enlaces cortos, Plus Codes y selector manual de pin.</div>
+            <strong style="font-size:14px;">RutaGo v3.3 Cloud</strong>
+            <div class="help-text" style="margin-top:2px;">Sincronización reforzada para iPhone/Android y hora de entrega.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
         </div>
@@ -966,12 +981,16 @@
       getFirestore,
       initializeFirestore,
       persistentLocalCache,
-      persistentMultipleTabManager,
+      persistentSingleTabManager,
+      memoryLocalCache,
+      enableNetwork,
+      waitForPendingWrites,
       doc,
       collection,
       onSnapshot,
+      getDocFromServer,
+      getDocsFromServer,
       setDoc,
-      updateDoc,
       deleteDoc,
       writeBatch
     } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -990,13 +1009,31 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
 
+    const isIOS = /iP(ad|hone|od)/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    // En iOS/Safari PWA, forceLongPolling + singleTabManager(forceOwnership) evita bloqueos de escritura
+    const transportOpts = isIOS
+      ? { experimentalForceLongPolling: true }
+      : { experimentalAutoDetectLongPolling: true };
+
     let db;
     try {
       db = initializeFirestore(app, {
-        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        ...transportOpts,
+        localCache: persistentLocalCache({
+          tabManager: persistentSingleTabManager({ forceOwnership: true })
+        })
       });
     } catch (e) {
-      db = getFirestore(app);
+      try {
+        db = initializeFirestore(app, {
+          ...transportOpts,
+          localCache: memoryLocalCache()
+        });
+      } catch (e2) {
+        db = getFirestore(app);
+      }
     }
 
     const DEFAULT_WA_NOW = '¡Hola {nombre}! Ya voy en camino con tu pedido de Farmasi, llego en aprox. {eta} (alrededor de las {hora}) 🚗✨';
@@ -1051,9 +1088,18 @@
     let modalMatchingStopIds = [];
     let authTabMode = 'login';
 
+    // Seguimiento real de estado de sincronización por colección
+    const syncMeta = {
+      config: { pending: false, fromCache: false },
+      stops: { pending: false, fromCache: false },
+      clients: { pending: false, fromCache: false }
+    };
+    let lastWakeSyncMs = 0;
+    let forceSyncBusy = false;
+
     // Estado del selector manual de pin en el mapa
     let pickerMap = null;
-    let pickerTarget = 'modal'; // 'modal' | 'home'
+    let pickerTarget = 'modal';
     let pickerCoords = null;
     let pickerAddress = '';
     let pickerGeoTimer = null;
@@ -1106,7 +1152,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2900);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
     }
 
     function setSyncStatus(mode, text) {
@@ -1116,14 +1162,29 @@
       if (mode === 'offline') {
         badge.classList.add('offline');
         badge.textContent = '📴 Local';
-        detail.textContent = 'Sin señal: tus cambios se guardan aquí y subirán al volver internet.';
+        detail.textContent = text || 'Sin señal: tus cambios se guardan aquí y subirán al volver internet.';
       } else if (mode === 'syncing') {
         badge.classList.add('syncing');
-        badge.textContent = '⏳ Sync';
-        detail.textContent = text || 'Sincronizando cambios...';
+        badge.textContent = '⏳ Subiendo';
+        detail.textContent = text || 'Enviando cambios pendientes a la nube...';
       } else {
         badge.textContent = '☁️ Nube';
-        detail.textContent = text || 'Sincronizado en tiempo real en tus dispositivos.';
+        detail.textContent = text || 'Al día con la nube. Toca ☁️ Nube arriba para verificar al instante.';
+      }
+    }
+
+    function refreshGlobalSyncBadge() {
+      const anyPending = syncMeta.config.pending || syncMeta.stops.pending || syncMeta.clients.pending;
+      const allFromCache = syncMeta.config.fromCache && syncMeta.stops.fromCache && syncMeta.clients.fromCache;
+
+      if (!navigator.onLine) {
+        setSyncStatus('offline');
+      } else if (anyPending) {
+        setSyncStatus('syncing', 'Subiendo cambios a la nube...');
+      } else if (allFromCache) {
+        setSyncStatus('offline', 'Mostrando copia local; reconectando con la nube...');
+      } else {
+        setSyncStatus('online');
       }
     }
 
@@ -1262,7 +1323,7 @@
         : '📍 Ubicar pin manualmente en el mapa';
     }
 
-    /* ==================== CAPA CLOUD (FIRESTORE) ==================== */
+    /* ==================== CAPA CLOUD (FIRESTORE REFORZADA) ==================== */
     function userConfigRef() {
       return doc(db, 'users', currentUser.uid, 'meta', 'config');
     }
@@ -1279,6 +1340,51 @@
       return doc(db, 'users', currentUser.uid, 'clients', id);
     }
 
+    function applyConfigSnap(snap) {
+      const def = defaultState();
+      if (snap.exists()) {
+        const data = snap.data();
+        state.settings = { ...def.settings, ...(data.settings || {}) };
+        state.planner = { ...def.planner, ...(data.planner || {}) };
+        state.routeMeta = data.routeMeta ?? null;
+        state.routeDirty = Boolean(data.routeDirty);
+      } else {
+        state.settings = def.settings;
+        state.planner = def.planner;
+        state.routeMeta = null;
+        state.routeDirty = false;
+      }
+      renderSettings();
+      renderRoute();
+      if (state.settings.apiKey && state.settings.apiKey !== loadedMapsKey) {
+        loadGoogleMaps();
+      } else {
+        renderMap();
+      }
+    }
+
+    function applyStopsSnap(snap) {
+      const list = [];
+      snap.forEach((d) => {
+        // d.id siempre va al final para que ningún campo interno sobrescriba el ID real de Firestore
+        list.push({ ...d.data(), id: d.id });
+      });
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      state.stops = list;
+      renderRoute();
+      renderMap();
+    }
+
+    function applyClientsSnap(snap) {
+      const list = [];
+      snap.forEach((d) => {
+        list.push({ ...d.data(), id: d.id });
+      });
+      list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+      state.clients = list;
+      renderClients();
+    }
+
     async function saveConfigPatch(patch) {
       if (!currentUser) return;
       try {
@@ -1286,6 +1392,65 @@
       } catch (e) {
         console.error(e);
         toast('Error al sincronizar ajustes.');
+      }
+    }
+
+    async function forceCloudSync(showFeedback = true) {
+      if (!currentUser || forceSyncBusy) return;
+      if (!navigator.onLine) {
+        setSyncStatus('offline');
+        if (showFeedback) toast('📴 Sin conexión a internet en este momento.');
+        return;
+      }
+      forceSyncBusy = true;
+      lastWakeSyncMs = Date.now();
+      setSyncStatus('syncing', 'Sincronizando con el servidor...');
+      const syncBtn = document.getElementById('btn-force-sync');
+      if (syncBtn) syncBtn.disabled = true;
+
+      try {
+        await enableNetwork(db).catch(() => {});
+
+        // Esperar hasta 5s a que suban cambios locales pendientes en este teléfono
+        let flushed = true;
+        await Promise.race([
+          waitForPendingWrites(db),
+          new Promise((resolve) => setTimeout(() => { flushed = false; resolve(); }, 5000))
+        ]);
+
+        // Descargar estado fresco directo del servidor (ignora caché vieja)
+        const [cfgSnap, stopsSnap, clientsSnap] = await Promise.all([
+          getDocFromServer(userConfigRef()),
+          getDocsFromServer(userStopsCol()),
+          getDocsFromServer(userClientsCol())
+        ]);
+
+        syncMeta.config = { pending: !flushed, fromCache: false };
+        syncMeta.stops = { pending: !flushed, fromCache: false };
+        syncMeta.clients = { pending: !flushed, fromCache: false };
+
+        applyConfigSnap(cfgSnap);
+        applyStopsSnap(stopsSnap);
+        applyClientsSnap(clientsSnap);
+
+        if (flushed) {
+          setSyncStatus('online', `Sincronizado ${formatClock(Date.now())}`);
+          if (showFeedback) {
+            const pend = state.stops.filter((s) => !s.done).length;
+            const done = state.stops.filter((s) => s.done).length;
+            toast(`☁️ Al día: ${pend} pendientes, ${done} entregadas`);
+          }
+        } else {
+          setSyncStatus('syncing', 'Hay cambios locales pendientes de subir en este teléfono.');
+          if (showFeedback) toast('⏳ Aún subiendo cambios pendientes... revisa tu señal.');
+        }
+      } catch (err) {
+        console.error('Force sync error:', err);
+        refreshGlobalSyncBadge();
+        if (showFeedback) toast(`⚠️ No se pudo conectar con la nube (${err?.code || 'red'})`);
+      } finally {
+        forceSyncBusy = false;
+        if (syncBtn) syncBtn.disabled = false;
       }
     }
 
@@ -1313,30 +1478,18 @@
     function startCloudListeners(user) {
       stopCloudListeners();
       document.getElementById('account-email').textContent = user.email || user.displayName || 'Cuenta activa';
+      document.getElementById('account-uid').textContent = `ID cuenta: ${user.uid.slice(0, 8)}`;
       setSyncStatus(navigator.onLine ? 'syncing' : 'offline', 'Cargando datos de tu cuenta...');
 
-      const unsubConfig = onSnapshot(userConfigRef(), (snap) => {
-        const def = defaultState();
-        if (snap.exists()) {
-          const data = snap.data();
-          state.settings = { ...def.settings, ...(data.settings || {}) };
-          state.planner = { ...def.planner, ...(data.planner || {}) };
-          state.routeMeta = data.routeMeta ?? null;
-          state.routeDirty = Boolean(data.routeDirty);
-        } else {
-          state.settings = def.settings;
-          state.planner = def.planner;
-          state.routeMeta = null;
-          state.routeDirty = false;
-        }
-        updateSyncIndicator(snap.metadata);
-        renderSettings();
-        renderRoute();
-        if (state.settings.apiKey && state.settings.apiKey !== loadedMapsKey) {
-          loadGoogleMaps();
-        } else {
-          renderMap();
-        }
+      const snapOpts = { includeMetadataChanges: true };
+
+      const unsubConfig = onSnapshot(userConfigRef(), snapOpts, (snap) => {
+        syncMeta.config = {
+          pending: Boolean(snap.metadata.hasPendingWrites),
+          fromCache: Boolean(snap.metadata.fromCache)
+        };
+        applyConfigSnap(snap);
+        refreshGlobalSyncBadge();
         if (pendingSharePayload) {
           setTimeout(consumePendingShare, 250);
         }
@@ -1345,29 +1498,24 @@
         setSyncStatus('offline');
       });
 
-      const unsubStops = onSnapshot(userStopsCol(), (snap) => {
-        const list = [];
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() });
-        });
-        list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        state.stops = list;
-        updateSyncIndicator(snap.metadata);
-        renderRoute();
-        renderMap();
+      const unsubStops = onSnapshot(userStopsCol(), snapOpts, (snap) => {
+        syncMeta.stops = {
+          pending: Boolean(snap.metadata.hasPendingWrites),
+          fromCache: Boolean(snap.metadata.fromCache)
+        };
+        applyStopsSnap(snap);
+        refreshGlobalSyncBadge();
       }, (err) => {
         console.error('Stops listener error:', err);
       });
 
-      const unsubClients = onSnapshot(userClientsCol(), (snap) => {
-        const list = [];
-        snap.forEach((d) => {
-          list.push({ id: d.id, ...d.data() });
-        });
-        list.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-        state.clients = list;
-        updateSyncIndicator(snap.metadata);
-        renderClients();
+      const unsubClients = onSnapshot(userClientsCol(), snapOpts, (snap) => {
+        syncMeta.clients = {
+          pending: Boolean(snap.metadata.hasPendingWrites),
+          fromCache: Boolean(snap.metadata.fromCache)
+        };
+        applyClientsSnap(snap);
+        refreshGlobalSyncBadge();
       }, (err) => {
         console.error('Clients listener error:', err);
       });
@@ -1375,20 +1523,29 @@
       unsubscribers = [unsubConfig, unsubStops, unsubClients];
     }
 
-    function updateSyncIndicator(metadata) {
-      if (!navigator.onLine) {
-        setSyncStatus('offline');
-      } else if (metadata?.hasPendingWrites) {
-        setSyncStatus('syncing', 'Subiendo cambios a la nube...');
-      } else if (metadata?.fromCache) {
-        setSyncStatus('offline');
-      } else {
-        setSyncStatus('online');
+    // Despertar automático de Firestore al volver desde Google Maps / WhatsApp / pantalla bloqueada
+    function wakeUpSyncIfNeeded() {
+      if (!currentUser || !navigator.onLine) return;
+      enableNetwork(db).catch(() => {});
+      if (Date.now() - lastWakeSyncMs > 15000) {
+        forceCloudSync(false);
       }
     }
 
-    window.addEventListener('online', () => setSyncStatus('online'));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') wakeUpSyncIfNeeded();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) wakeUpSyncIfNeeded();
+    });
+    window.addEventListener('online', () => {
+      refreshGlobalSyncBadge();
+      wakeUpSyncIfNeeded();
+    });
     window.addEventListener('offline', () => setSyncStatus('offline'));
+
+    document.getElementById('sync-badge').addEventListener('click', () => forceCloudSync(true));
+    document.getElementById('btn-force-sync').addEventListener('click', () => forceCloudSync(true));
 
     /* ==================== AUTENTICACIÓN ==================== */
     function friendlyAuthError(err) {
@@ -1516,7 +1673,7 @@
 
       const patterns = [
         /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-        /[?&](?:q|ll|sll|center|destination)=(?:loc:)?(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
+        /[?&](?:destination|daddr|q|ll|sll|center)=(?:loc:)?(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
         /\/search\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
         /\/place\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
         /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
@@ -1577,7 +1734,6 @@
       }
       let query = plusObj.fullText;
       const beforePlus = plusObj.code.split('+')[0];
-      // Si es Plus Code corto (4 dígitos) sin ciudad escrita, agrega referencia de la ciudad de Casa
       if (beforePlus.length <= 4 && query.length <= plusObj.code.length + 2) {
         const homeAddr = state.settings.home?.address || '';
         const cityPart = homeAddr.split(',').slice(-3).join(',').trim() || 'Ciudad Juárez, Chih., México';
@@ -1689,7 +1845,6 @@
 
         if (!val) { listEl.classList.remove('show'); return; }
 
-        // 1. Coordenadas directas (texto plano o dentro de una URL larga)
         const directCoords = extractDirectCoords(val);
         if (directCoords) {
           listEl.classList.remove('show');
@@ -1708,7 +1863,6 @@
           return;
         }
 
-        // 2. Enlace corto de WhatsApp / Google Maps / Apple Maps → Cloudflare Worker
         const mapUrl = extractSupportedMapUrl(val);
         if (mapUrl) {
           listEl.classList.remove('show');
@@ -1740,7 +1894,6 @@
           return;
         }
 
-        // 3. Plus Code (ej. MHF5+8J Juárez)
         const plusObj = detectPlusCode(val);
         if (plusObj) {
           listEl.classList.remove('show');
@@ -1766,7 +1919,6 @@
 
         if (val.length < 3) { listEl.classList.remove('show'); return; }
 
-        // 4. Autocompletado de calles (Places API New)
         activeDebounce = setTimeout(async () => {
           if (currentReq !== reqSeq) return;
           try {
@@ -2285,13 +2437,14 @@
 
       const { updatedStops, nextMeta } = computeTimingsPayload(pending, state.routeMeta, newMin);
       const batch = writeBatch(db);
+      const now = Date.now();
       updatedStops.forEach((s) => {
-        batch.update(userStopRef(s.id), { etaTimestamp: s.etaTimestamp, updatedAt: Date.now() });
+        batch.set(userStopRef(s.id), { etaTimestamp: s.etaTimestamp, updatedAt: now }, { merge: true });
       });
       batch.set(userConfigRef(), stripUndefined({
         planner: state.planner,
         routeMeta: nextMeta,
-        updatedAt: Date.now()
+        updatedAt: now
       }), { merge: true });
       await batch.commit();
     }
@@ -2501,13 +2654,13 @@
         const batch = writeBatch(db);
         const now = Date.now();
         updatedStops.forEach((s, idx) => {
-          batch.update(userStopRef(s.id), {
+          batch.set(userStopRef(s.id), {
             order: idx,
             legSec: s.legSec,
             legMeters: s.legMeters,
             etaTimestamp: s.etaTimestamp,
             updatedAt: now
-          });
+          }, { merge: true });
         });
         batch.set(userConfigRef(), stripUndefined({
           planner: state.planner,
@@ -2583,7 +2736,7 @@
       const batch = writeBatch(db);
       const now = Date.now();
       reordered.forEach((s, i) => {
-        batch.update(userStopRef(s.id), { order: i, updatedAt: now });
+        batch.set(userStopRef(s.id), { order: i, updatedAt: now }, { merge: true });
       });
       batch.set(userConfigRef(), { routeDirty: true, updatedAt: now }, { merge: true });
       await batch.commit();
@@ -2620,7 +2773,9 @@
     function renderRoute() {
       syncPlannerUI();
       const pending = state.stops.filter((s) => !s.done);
-      const done = state.stops.filter((s) => s.done);
+      const done = state.stops
+        .filter((s) => s.done)
+        .sort((a, b) => (b.doneAt ?? b.updatedAt ?? 0) - (a.doneAt ?? a.updatedAt ?? 0));
 
       document.getElementById('pending-count').textContent = pending.length;
       document.getElementById('done-count').textContent = done.length;
@@ -2721,18 +2876,26 @@
       }
 
       const dList = document.getElementById('done-list');
-      dList.innerHTML = done.map((stop) => `
-        <div class="stop-card done">
-          <div class="stop-top">
-            <div class="stop-num done-num">✓</div>
-            <div class="stop-info">
-              <div class="stop-title">${escapeHtml(stop.label || 'Sin nombre')}</div>
-              <div class="stop-addr">${escapeHtml(stop.address)}</div>
+      dList.innerHTML = done.map((stop) => {
+        const doneTimeChip = stop.doneAt
+          ? `<span class="done-time-chip">✓ ${formatClock(stop.doneAt)}</span>`
+          : '';
+        return `
+          <div class="stop-card done">
+            <div class="stop-top">
+              <div class="stop-num done-num">✓</div>
+              <div class="stop-info">
+                <div class="stop-title-row">
+                  <span class="stop-title">${escapeHtml(stop.label || 'Sin nombre')}</span>
+                  ${doneTimeChip}
+                </div>
+                <div class="stop-addr">${escapeHtml(stop.address)}</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" data-act="undo" data-id="${stop.id}" title="Regresar a pendientes">↩️</button>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" data-act="undo" data-id="${stop.id}">↩️</button>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderClients() {
@@ -2963,18 +3126,40 @@
       } else if (act === 'del') {
         if (!confirm(`¿Eliminar "${stop.label || stop.address}" de la ruta?`)) return;
         if (focusedPin?.stopId === id) clearFocusedPin();
-        const batch = writeBatch(db);
-        batch.delete(userStopRef(id));
-        if (state.routeMeta) batch.set(userConfigRef(), { routeDirty: true, updatedAt: Date.now() }, { merge: true });
-        await batch.commit();
+        try {
+          const batch = writeBatch(db);
+          batch.delete(userStopRef(id));
+          if (state.routeMeta) batch.set(userConfigRef(), { routeDirty: true, updatedAt: Date.now() }, { merge: true });
+          await batch.commit();
+        } catch (err) {
+          console.error(err);
+          toast(`⚠️ No se pudo eliminar (${err?.code || 'red'})`);
+        }
       } else if (act === 'call-empty') {
         toast('Esta parada no tiene teléfono. Edítala para agregarlo.');
       } else if (act === 'wa') {
         openWhatsApp(stop);
       } else if (act === 'done') {
         if (focusedPin?.stopId === id) clearFocusedPin();
-        await updateDoc(userStopRef(id), { done: true, fixedPos: 'auto', updatedAt: Date.now() });
-        toast('✅ Entrega completada');
+        btn.disabled = true;
+        const now = Date.now();
+        try {
+          await enableNetwork(db).catch(() => {});
+          const batch = writeBatch(db);
+          batch.set(userStopRef(id), {
+            done: true,
+            fixedPos: 'auto',
+            doneAt: now,
+            updatedAt: now
+          }, { merge: true });
+          batch.set(userConfigRef(), { lastDeliveryAt: now, updatedAt: now }, { merge: true });
+          await batch.commit();
+          toast('✅ Entrega completada y sincronizada');
+        } catch (err) {
+          console.error('Error marcando entrega:', err);
+          btn.disabled = false;
+          toast(`⚠️ No se pudo subir la entrega (${err?.code || 'revisa señal'})`);
+        }
       }
     });
 
@@ -2982,19 +3167,39 @@
       const btn = e.target.closest('[data-act="undo"]');
       if (!btn) return;
       const id = btn.dataset.id;
-      const batch = writeBatch(db);
-      batch.update(userStopRef(id), { done: false, updatedAt: Date.now() });
-      if (state.routeMeta) batch.set(userConfigRef(), { routeDirty: true, updatedAt: Date.now() }, { merge: true });
-      await batch.commit();
+      btn.disabled = true;
+      const now = Date.now();
+      try {
+        await enableNetwork(db).catch(() => {});
+        const batch = writeBatch(db);
+        batch.set(userStopRef(id), { done: false, doneAt: null, updatedAt: now }, { merge: true });
+        batch.set(userConfigRef(), {
+          ...(state.routeMeta ? { routeDirty: true } : {}),
+          lastDeliveryAt: now,
+          updatedAt: now
+        }, { merge: true });
+        await batch.commit();
+        toast('↩️ Parada devuelta a pendientes');
+      } catch (err) {
+        console.error('Error deshaciendo entrega:', err);
+        btn.disabled = false;
+        toast(`⚠️ No se pudo sincronizar (${err?.code || 'revisa señal'})`);
+      }
     });
 
     document.getElementById('btn-clear-done').addEventListener('click', async () => {
       const done = state.stops.filter((s) => s.done);
       if (!done.length) return;
-      const batch = writeBatch(db);
-      done.forEach((s) => batch.delete(userStopRef(s.id)));
-      await batch.commit();
-      toast('Entregadas limpiadas');
+      try {
+        const batch = writeBatch(db);
+        done.forEach((s) => batch.delete(userStopRef(s.id)));
+        batch.set(userConfigRef(), { lastDeliveryAt: Date.now(), updatedAt: Date.now() }, { merge: true });
+        await batch.commit();
+        toast('Entregadas limpiadas');
+      } catch (err) {
+        console.error(err);
+        toast('⚠️ Error al limpiar entregadas.');
+      }
     });
 
     document.getElementById('btn-reset-route').addEventListener('click', async () => {
@@ -3043,7 +3248,7 @@
           if (fixedPos !== 'auto') {
             pending.forEach((s) => {
               if (s.fixedPos === fixedPos) {
-                batch.update(userStopRef(s.id), { fixedPos: 'auto', updatedAt: now });
+                batch.set(userStopRef(s.id), { fixedPos: 'auto', updatedAt: now }, { merge: true });
               }
             });
           }
@@ -3103,21 +3308,21 @@
           if (fixedPos !== 'auto') {
             state.stops.forEach((s) => {
               if (!s.done && s.id !== editingId && s.fixedPos === fixedPos) {
-                batch.update(userStopRef(s.id), { fixedPos: 'auto', updatedAt: now });
+                batch.set(userStopRef(s.id), { fixedPos: 'auto', updatedAt: now }, { merge: true });
               }
             });
           }
 
           if (syncChecked) {
             if (finalClientId) {
-              batch.update(userClientRef(finalClientId), stripUndefined({
+              batch.set(userClientRef(finalClientId), stripUndefined({
                 label,
                 phone,
                 address: modalLoc.address,
                 lat: Number(modalLoc.lat),
                 lng: Number(modalLoc.lng),
                 updatedAt: now
-              }));
+              }), { merge: true });
             } else {
               finalClientId = uid();
               batch.set(userClientRef(finalClientId), stripUndefined({
@@ -3132,7 +3337,7 @@
             }
           }
 
-          batch.update(userStopRef(editingId), stripUndefined({
+          batch.set(userStopRef(editingId), stripUndefined({
             clientId: finalClientId,
             label,
             phone,
@@ -3141,7 +3346,7 @@
             lng: Number(modalLoc.lng),
             fixedPos,
             updatedAt: now
-          }));
+          }), { merge: true });
 
           if (state.routeMeta) {
             batch.set(userConfigRef(), { routeDirty: true, updatedAt: now }, { merge: true });
@@ -3186,18 +3391,18 @@
           toast('✅ Clienta guardada — confirma su pin en el mapa');
         } else if (modalMode === 'edit-client') {
           const batch = writeBatch(db);
-          batch.update(userClientRef(editingId), stripUndefined({
+          batch.set(userClientRef(editingId), stripUndefined({
             label,
             phone,
             address: modalLoc.address,
             lat: Number(modalLoc.lat),
             lng: Number(modalLoc.lng),
             updatedAt: now
-          }));
+          }), { merge: true });
 
           if (syncChecked && modalMatchingStopIds.length > 0) {
             modalMatchingStopIds.forEach((sid) => {
-              batch.update(userStopRef(sid), stripUndefined({
+              batch.set(userStopRef(sid), stripUndefined({
                 clientId: editingId,
                 label,
                 phone,
@@ -3205,7 +3410,7 @@
                 lat: Number(modalLoc.lat),
                 lng: Number(modalLoc.lng),
                 updatedAt: now
-              }));
+              }), { merge: true });
             });
             if (coordsChanged && state.routeMeta) {
               batch.set(userConfigRef(), { routeDirty: true, updatedAt: now }, { merge: true });
@@ -3231,7 +3436,7 @@
         }
       } catch (err) {
         console.error(err);
-        toast('Error al guardar en la nube.');
+        toast(`⚠️ Error al guardar en la nube (${err?.code || 'red'})`);
       } finally {
         saveBtn.disabled = false;
       }
