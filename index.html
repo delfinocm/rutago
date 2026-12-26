@@ -862,7 +862,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.5 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.5.1 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -933,7 +933,7 @@
     </div>
     <div class="picker-map-wrap" id="picker-map-wrap">
       <div id="picker-map"></div>
-      <div class="picker-tip">Arrastra el mapa o toca el punto exacto</div>
+      <div class="picker-tip" id="picker-tip">Arrastra el mapa o toca el punto exacto</div>
       <div class="picker-controls">
         <button type="button" class="picker-float-btn" id="btn-picker-sat">🛰️ Satélite</button>
         <button type="button" class="picker-float-btn" id="btn-picker-gps">🎯 Mi GPS</button>
@@ -1124,6 +1124,7 @@
     let permissionBlocked = false;
     const recentCommits = new Map();
     let modalAddressCtl = null;
+    let modalApproxPoint = null;
     let needsPostFlushPull = false;
     let forceSyncBusy = false;
     let lastWakeSyncMs = 0;
@@ -2231,39 +2232,122 @@
     });
 
     /* ==================== LECTOR INTELIGENTE DE ENLACES, PLUS CODES Y COORDENADAS ==================== */
-    function extractDirectCoords(text) {
+    // Misma lógica que el Worker rutago-links v3: si cambias una, cambia la otra
+    function parseMapLink(text, isHtml = false) {
       if (!text) return null;
-      let decoded = text;
-      try { decoded = decodeURIComponent(text); } catch (e) {}
-      const sources = [decoded, text];
 
-      const patterns = [
-        /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-        /[?&](?:destination|daddr|q|ll|sll|center)=(?:loc:)?(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
-        /\/search\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
-        /\/place\/(-?\d{1,2}\.\d+)\s*[,+\s]\s*(-?\d{1,3}\.\d+)/i,
-        /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
-        /(?:^|[\s(])(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})(?:$|[\s),])/
-      ];
+      const valid = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) &&
+        Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
+      const result = (lat, lng, kind) => {
+        const a = parseFloat(lat);
+        const b = parseFloat(lng);
+        return valid(a, b) ? { lat: a, lng: b, kind, exact: kind !== 'aprox' && !isHtml } : null;
+      };
+      const NUM = '(-?\\d{1,2}\\.\\d+)[\\s,+]+(-?\\d{1,3}\\.\\d+)';
+      const dms = (src) => {
+        // 31°42'00.4"N 106°27'00.7"W
+        const m = src.match(/(\d{1,2})°\s*\+?(\d{1,2})['′’]\s*\+?(\d{1,2}(?:\.\d+)?)["″”]\s*\+?([NS])[\s,+]+(\d{1,3})°\s*\+?(\d{1,2})['′’]\s*\+?(\d{1,2}(?:\.\d+)?)["″”]\s*\+?([EWO])/i);
+        if (!m) return null;
+        const lat = (+m[1] + m[2] / 60 + m[3] / 3600) * (/s/i.test(m[4]) ? -1 : 1);
+        const lng = (+m[5] + m[6] / 60 + m[7] / 3600) * (/e/i.test(m[8]) ? 1 : -1);
+        return [lat.toFixed(6), lng.toFixed(6)];
+      };
 
+      // Versiones decodificadas del texto, incluida la URL dentro de "continue="
+      const sources = [];
+      const addDecoded = (value) => {
+        let cur = value;
+        for (let i = 0; i < 4; i++) {
+          if (!sources.includes(cur)) sources.push(cur);
+          let next = cur;
+          try { next = decodeURIComponent(cur); } catch (e) {}
+          if (next === cur) break;
+          cur = next;
+        }
+      };
+      if (!isHtml) {
+        try {
+          const inner = new URL(text).searchParams.get('continue');
+          if (inner) addDecoded(inner);
+        } catch (e) {}
+      }
+      addDecoded(text);
+
+      const first = (regex, kind) => {
+        for (const src of sources) {
+          const m = src.match(regex);
+          const r = m && result(m[1], m[2], kind);
+          if (r) return r;
+        }
+        return null;
+      };
+      const last = (regex, kind, lngFirst = false) => {
+        for (const src of sources) {
+          const all = [...src.matchAll(regex)];
+          if (!all.length) continue;
+          const m = all[all.length - 1];
+          const r = lngFirst ? result(m[2], m[1], kind) : result(m[1], m[2], kind);
+          if (r) return r;
+        }
+        return null;
+      };
+
+      // 1. Destino de una ruta: nunca el punto de salida
+      let r = first(new RegExp(`[?&](?:destination|daddr)=(?:loc:)?${NUM}`, 'i'), 'destino');
+      if (r) return r;
       for (const src of sources) {
-        for (const p of patterns) {
-          const m = src.match(p);
-          if (m) {
-            const lat = parseFloat(m[1]);
-            const lng = parseFloat(m[2]);
-            if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
-              return { lat, lng };
-            }
+        const m = src.match(/[?&](?:destination|daddr)=([^&#]+)/i);
+        const d = m && dms(m[1]);
+        if (d) return result(d[0], d[1], 'destino');
+      }
+      let isRoute = sources.some((s) => /[?&](?:destination|daddr)=/i.test(s));
+      for (const src of sources) {
+        const m = src.match(/\/maps\/dir\/([^?#]*)/i);
+        if (!m) continue;
+        isRoute = true;
+        const segs = m[1].split(/\/(?=@|data=|am=)|^(?=@|data=|am=)/i)[0].split('/').map((x) => x.trim()).filter(Boolean);
+        const dest = segs[segs.length - 1] || '';
+        const c = dest.match(new RegExp(`^(?:loc:)?${NUM}`, 'i')) || null;
+        const d = c ? [c[1], c[2]] : dms(dest);
+        // Un solo segmento sin "//" inicial puede ser la salida: se confirma en el mapa
+        const unsure = segs.length === 1 && !/^\//.test(m[1]);
+        r = d && result(d[0], d[1], unsure ? 'aprox' : 'destino');
+        if (r) return r;
+      }
+      if (isRoute) {
+        r = last(/!1d(-?\d{1,3}\.\d+)!2d(-?\d{1,2}\.\d+)/g, 'destino', true);
+        if (r) return r;
+      }
+
+      // 2. Pin exacto
+      r = last(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/g, isRoute ? 'aprox' : 'pin');
+      if (r) return r;
+      if (!isRoute) {
+        r = first(new RegExp(`[?&](?:q|query|coordinate)=(?:loc:)?${NUM}`, 'i'), 'pin') ||
+          first(new RegExp(`/(?:search|place)/${NUM}`, 'i'), 'pin') ||
+          (sources.some((s) => /maps\.apple/i.test(s)) && first(new RegExp(`[?&]ll=${NUM}`, 'i'), 'pin')) ||
+          last(/!1d(-?\d{1,3}\.\d+)!2d(-?\d{1,2}\.\d+)/g, 'pin', true) ||
+          (!isHtml && first(/(?:^|[\s(])(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})(?:$|[\s),])/, 'pin'));
+        if (r) return r;
+        if (!isHtml) {
+          for (const src of sources) {
+            const d = dms(src);
+            if (d) return result(d[0], d[1], 'pin');
           }
         }
       }
-      return null;
+
+      // 3. Solo el centro del mapa que se veía en pantalla: aproximado
+      return first(new RegExp(`[?&](?:ll|sll|center)=${NUM}`, 'i'), 'aprox') ||
+        first(/\[null,null,(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)\]/, 'aprox') ||
+        first(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/, 'aprox');
     }
+
+    const LIVE_LINK_HELP = 'Si es una ubicación en vivo: ábrela en Google Maps, toca "Cómo llegar", comparte esa ruta y pega aquí el enlace.';
 
     function extractSupportedMapUrl(text) {
       const m = (text || '').match(
-        /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.apple\.com)[^\s<>"']*/i
+        /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.apple\.com|maps\.apple)[^\s<>"']*/i
       );
       if (!m) return null;
       return m[0].replace(/[),.;]+$/, '');
@@ -2283,7 +2367,12 @@
       if (!res.ok || !data.ok || data.lat === undefined || data.lng === undefined) {
         throw new Error(data.error || 'No se pudieron leer las coordenadas de ese enlace.');
       }
-      return { lat: Number(data.lat), lng: Number(data.lng) };
+      return {
+        lat: Number(data.lat),
+        lng: Number(data.lng),
+        exact: data.exact === true,
+        kind: data.kind || 'aprox'
+      };
     }
 
     async function geocodePlusCode(plusObj) {
@@ -2392,7 +2481,18 @@
       };
     }
 
-    function setupAddressInput(inputEl, listEl, onSelect, warnEl, clearBtnEl, statusEl, onEdit) {
+    function setupAddressInput(inputEl, listEl, onSelect, warnEl, clearBtnEl, statusEl, onEdit, pickerTargetName) {
+      // Sin punto exacto no se guarda nada: se abre el mapa para que la persona lo confirme
+      const askToConfirm = (coords) => {
+        const msg = '⚠️ Ese enlace solo da una zona aproximada: confirma el punto en el mapa.';
+        if (statusEl) statusEl.textContent = msg;
+        if (warnEl) {
+          warnEl.textContent = `Ubicación aproximada, aún sin guardar. ${LIVE_LINK_HELP}`;
+          warnEl.classList.add('show');
+        }
+        toast(msg);
+        openMapPicker(pickerTargetName, coords);
+      };
       let lastLen = 0;
       let reqSeq = 0;
       inputEl.addEventListener('focus', () => { lastLen = inputEl.value.length; });
@@ -2411,12 +2511,13 @@
 
         if (!val) { listEl.classList.remove('show'); return; }
 
-        const directCoords = extractDirectCoords(val);
+        const directCoords = parseMapLink(val);
         if (directCoords) {
           listEl.classList.remove('show');
           if (isDeleting) return;
           activeDebounce = setTimeout(async () => {
             if (currentReq !== reqSeq) return;
+            if (!directCoords.exact) { askToConfirm(directCoords); return; }
             if (statusEl) statusEl.textContent = '⏳ Coordenadas detectadas, buscando calle...';
             toast('Coordenadas detectadas...');
             const address = await reverseGeocode(directCoords.lat, directCoords.lng);
@@ -2424,7 +2525,7 @@
             inputEl.value = address;
             lastLen = address.length;
             if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
-            onSelect({ address, lat: directCoords.lat, lng: directCoords.lng }, 'coords');
+            onSelect({ address, lat: directCoords.lat, lng: directCoords.lng }, directCoords.kind === 'destino' ? 'destino' : 'coords');
           }, 350);
           return;
         }
@@ -2447,17 +2548,18 @@
             try {
               const coords = await resolveShortLinkViaWorker(mapUrl);
               if (currentReq !== reqSeq) return;
+              if (!coords.exact) { askToConfirm(coords); return; }
               const address = await reverseGeocode(coords.lat, coords.lng);
               if (currentReq !== reqSeq) return;
               inputEl.value = address;
               lastLen = address.length;
               if (clearBtnEl) syncClearBtn(inputEl, clearBtnEl);
-              onSelect({ address, lat: coords.lat, lng: coords.lng }, 'link');
+              onSelect({ address, lat: coords.lat, lng: coords.lng }, coords.kind === 'destino' ? 'destino' : 'link');
               toast('✅ Enlace resuelto (puedes ajustar el pin si gustas)');
             } catch (err) {
               if (currentReq !== reqSeq) return;
               if (warnEl) {
-                warnEl.textContent = `⚠️ ${err.message} También puedes usar el botón "Ubicar o mover pin en el mapa".`;
+                warnEl.textContent = `⚠️ ${err.message} ${LIVE_LINK_HELP} También puedes ubicar el pin en el mapa.`;
                 warnEl.classList.add('show');
               }
               if (statusEl) statusEl.textContent = 'No se pudo leer el enlace automáticamente.';
@@ -2569,7 +2671,7 @@
       }, 360);
     }
 
-    function openMapPicker(target) {
+    function openMapPicker(target, approxPoint = null) {
       if (!(window.google && google.maps)) {
         toast(navigator.onLine
           ? 'Primero guarda tu clave de Google Maps en Ajustes.'
@@ -2578,10 +2680,18 @@
       }
       pickerTarget = target;
       pickerSession++;
+      const near = approxPoint || (target === 'modal' && !modalLoc ? modalApproxPoint : null);
+      if (target === 'modal' && approxPoint) modalApproxPoint = approxPoint;
+      document.getElementById('picker-tip').textContent = near
+        ? '⚠️ Zona aproximada: mueve el pin al punto exacto'
+        : 'Arrastra el mapa o toca el punto exacto';
       let startPos;
       let startZoom = 17;
 
-      if (target === 'modal' && modalLoc) {
+      if (near) {
+        startPos = { lat: Number(near.lat), lng: Number(near.lng) };
+        startZoom = 16;
+      } else if (target === 'modal' && modalLoc) {
         startPos = { lat: Number(modalLoc.lat), lng: Number(modalLoc.lng) };
         startZoom = 18;
       } else if (target === 'home' && state.settings.home) {
@@ -3662,6 +3772,7 @@
     /* ==================== MODAL ==================== */
     function openModal(mode, item = null) {
       if (modalAddressCtl) modalAddressCtl.cancel();
+      modalApproxPoint = null;
       modalMode = mode;
       editingId = item ? item.id : null;
       modalLoc = item ? { address: item.address, lat: Number(item.lat), lng: Number(item.lng) } : null;
@@ -4426,7 +4537,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: 3.5,
+        version: '3.5.1',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
@@ -4530,6 +4641,11 @@
       (loc, source) => {
         modalLoc = loc;
         updateModalPickerButton();
+        if (source === 'destino') {
+          document.getElementById('m-addr-status').textContent =
+            `✅ Destino de la ruta (${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}). Si es ubicación en vivo, es donde está en este momento: confirma que ahí será la entrega.`;
+          return;
+        }
         const tag = source === 'link'
           ? 'Enlace resuelto'
           : (source === 'pluscode' ? 'Plus Code ubicado' : 'Ubicación lista');
@@ -4542,12 +4658,14 @@
       (text) => {
         // El texto cambió: la ubicación anterior ya no vale, salvo que vuelva a ser la original
         const same = modalOriginalLoc && text === modalOriginalLoc.address.trim();
+        modalApproxPoint = null;
         modalLoc = same ? { ...modalOriginalLoc } : null;
         updateModalPickerButton();
         document.getElementById('m-addr-status').textContent = same
           ? '✅ Ubicación original conservada'
           : '⚠️ Falta la ubicación: toca una sugerencia, pega un enlace o usa el pin.';
-      }
+      },
+      'modal'
     );
 
     setupAddressInput(
@@ -4561,7 +4679,9 @@
       },
       null,
       document.getElementById('clear-home-input'),
-      document.getElementById('home-status')
+      document.getElementById('home-status'),
+      null,
+      'home'
     );
 
     /* ==================== ARRANQUE INMEDIATO SIN ESPERAR A LA RED ==================== */
