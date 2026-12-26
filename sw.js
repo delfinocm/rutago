@@ -1,4 +1,4 @@
-const APP_VERSION = '3.4';
+const APP_VERSION = '3.5';
 const CACHE_NAME = `rutago-v3-cache-${APP_VERSION}`;
 const CORE_HTML = '/rutago/index.html';
 const CORE_ROOT = '/rutago/';
@@ -57,7 +57,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
 
-    const rawHtml = await fetchWithTimeout(CORE_HTML, { cache: 'reload' }, 10000);
+    const rawHtml = await fetchWithTimeout(CORE_HTML, { cache: 'reload' }, 20000);
     if (!rawHtml || !rawHtml.ok) {
       throw new Error('No se pudo descargar index.html');
     }
@@ -79,10 +79,16 @@ self.addEventListener('install', (event) => {
 
     await Promise.all(
       FIREBASE_SDK_URLS.map(async (url) => {
-        try {
-          const res = await fetchWithTimeout(url, { mode: 'cors' }, 10000);
-          if (res && res.ok) await cache.put(url, res);
-        } catch (e) {}
+        // Obligatorio: sin estos archivos la app no abre sin internet. Si falla,
+        // la instalación se cancela y el navegador la reintenta en otra visita.
+        const saved = await caches.match(url);
+        if (saved) {
+          await cache.put(url, saved);
+          return;
+        }
+        const res = await fetchWithTimeout(url, { mode: 'cors' }, 30000);
+        if (!res || !res.ok) throw new Error('No se pudo descargar Firebase');
+        await cache.put(url, res);
       })
     );
   })());
