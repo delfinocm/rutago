@@ -548,12 +548,48 @@
       margin-bottom: 10px;
     }
 
+    /* PEDIDOS Y COBROS */
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .prod-chip {
+      border: 1px solid #99f6e4; background: #f0fdfa; color: var(--primary-dark);
+      padding: 8px 11px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      font-family: inherit; cursor: pointer;
+    }
+    .prod-chip:active { transform: scale(0.96); background: var(--primary-soft); }
+    .stop-order { font-size: 13px; margin-top: 3px; line-height: 1.35; word-break: break-word; }
+    .amount-chip {
+      font-size: 13px; font-weight: 800; color: #14532d; background: #dcfce7;
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .add-order-btn {
+      margin-top: 6px; padding: 7px 11px; border-radius: 9px; cursor: pointer;
+      border: 1.5px dashed #cbd5e1; background: #fff; color: var(--muted);
+      font-size: 12.5px; font-weight: 700; font-family: inherit;
+    }
+    .money-card { display: none; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 1.5; color: #14532d; }
+    .money-card.show { display: block; }
+    .money-card strong { font-size: 16px; }
+    .deliver-amount { font-size: 28px !important; font-weight: 800; text-align: center; }
+    .pay-grid { display: grid; gap: 9px; }
+    .pay-grid .btn { min-height: 54px; font-size: 16px; }
+    .sales-total { text-align: center; padding: 6px 0 10px; }
+    .sales-total strong { display: block; font-size: 32px; color: var(--primary-dark); }
+    .sales-total span { font-size: 13px; color: var(--muted); }
+    .sales-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 12px; color: var(--muted); }
+    .sales-methods b { display: block; font-size: 15px; color: var(--text); }
+    .sales-period { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; font-weight: 800; font-size: 14px; text-align: center; }
+    .sales-period .mini-icon-btn { width: 44px; height: 40px; font-size: 18px; flex-shrink: 0; }
+    .sale-row { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 7px; display: flex; align-items: center; gap: 10px; }
+    .sale-row .stop-info strong { font-size: 14px; }
+    .sale-row small { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; word-break: break-word; }
+    .sale-amount { font-weight: 800; font-size: 15px; flex-shrink: 0; }
+
     /* BOTTOM NAV */
     nav.bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
       width: 100%; max-width: 100%;
       background: #fff; border-top: 1px solid var(--border);
-      display: grid; grid-template-columns: repeat(3, 1fr);
+      display: grid; grid-template-columns: repeat(4, 1fr);
       padding-bottom: env(safe-area-inset-bottom);
       box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05);
     }
@@ -745,6 +781,7 @@
 
       <!-- RESUMEN DE RUTA -->
       <div class="route-summary" id="route-summary"></div>
+      <div class="money-card" id="money-card"></div>
 
       <!-- PENDIENTES -->
       <div class="section-title">
@@ -757,7 +794,7 @@
       <div id="done-section" style="display:none;">
         <div class="section-title">
           <span>Entregadas (<span id="done-count">0</span>)</span>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-clear-done">🧹 Limpiar</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-clear-done">🏁 Cerrar ruta</button>
         </div>
         <div id="done-list"></div>
       </div>
@@ -780,6 +817,28 @@
         <div class="help-text">Toca <b>+ Ruta</b> para agregarla al recorrido sin gastar búsquedas de mapa, o <b>📍</b> para verificar su pin.</div>
       </div>
       <div id="clients-list"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VISTA COBROS ==================== -->
+  <section id="view-sales" class="view">
+    <div class="container">
+      <div class="card">
+        <div class="seg-group" style="display:flex;" role="group" aria-label="Periodo">
+          <button type="button" class="seg-btn active" data-range="day" style="flex:1;">Día</button>
+          <button type="button" class="seg-btn" data-range="week" style="flex:1;">Semana</button>
+          <button type="button" class="seg-btn" data-range="month" style="flex:1;">Mes</button>
+        </div>
+        <div class="sales-period">
+          <button type="button" class="mini-icon-btn" id="sales-prev" aria-label="Periodo anterior">‹</button>
+          <span id="sales-label"></span>
+          <button type="button" class="mini-icon-btn" id="sales-next" aria-label="Periodo siguiente">›</button>
+        </div>
+        <div class="sales-total"><strong id="sales-total">$0</strong><span id="sales-count"></span></div>
+        <div class="sales-methods" id="sales-methods"></div>
+        <div class="help-text" id="sales-note" style="text-align:center;"></div>
+      </div>
+      <div id="sales-list"></div>
     </div>
   </section>
 
@@ -867,7 +926,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.5.3 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.6 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -899,14 +958,26 @@
       </div>
 
       <div class="field">
-        <label for="m-label">Nombre y nota del pedido</label>
-        <input type="text" id="m-label" placeholder="Ej. Mary 3GP $550" autocomplete="off" />
-        <div class="help-text">WhatsApp tomará solo el nombre antes de comas, números o el signo $.</div>
+        <label for="m-label">Nombre de la clienta</label>
+        <input type="text" id="m-label" placeholder="Ej. Mary" autocomplete="off" />
+        <div class="help-text">WhatsApp usa el nombre hasta la primera coma o número. Si escribes $550 aquí, la app lo pasa al monto.</div>
       </div>
 
       <div class="field">
         <label for="m-phone">Teléfono (WhatsApp)</label>
         <input type="tel" id="m-phone" placeholder="Ej. 6561234567" autocomplete="off" />
+      </div>
+
+      <div id="m-order-wrap">
+        <div class="field">
+          <label for="m-amount">Monto a cobrar (opcional)</label>
+          <input type="text" inputmode="decimal" id="m-amount" placeholder="Ej. 550" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="m-products">Productos (opcional)</label>
+          <input type="text" id="m-products" placeholder="Ej. Shampoo, 2 Gel de paprika" autocomplete="off" />
+          <div class="chip-row" id="m-product-chips"></div>
+        </div>
       </div>
 
       <div class="field" id="m-pos-wrap">
@@ -927,6 +998,32 @@
       </label>
 
       <button type="button" class="btn btn-primary btn-block" id="btn-save-modal">Guardar parada</button>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRMAR ENTREGA Y COBRO ==================== -->
+  <div class="modal-backdrop" id="deliver-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="deliver-title">
+      <div class="modal-header">
+        <h2 id="deliver-title">Entrega</h2>
+        <button type="button" class="close-btn" id="btn-close-deliver" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="field">
+        <label for="d-amount">Monto cobrado</label>
+        <input type="text" inputmode="decimal" class="deliver-amount" id="d-amount" placeholder="$0" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="d-products">Productos (opcional)</label>
+        <input type="text" id="d-products" placeholder="Sin productos anotados" autocomplete="off" />
+        <div class="chip-row" id="d-product-chips"></div>
+      </div>
+      <label id="deliver-hint">Toca cómo te pagó para terminar</label>
+      <div class="pay-grid" id="pay-grid">
+        <button type="button" class="btn btn-primary" data-pay="cash">💵 Efectivo</button>
+        <button type="button" class="btn btn-nav" data-pay="transfer">📲 Transferencia</button>
+        <button type="button" class="btn btn-amber" data-pay="card">💳 Tarjeta</button>
+        <button type="button" class="btn btn-outline" data-pay="none">Entregar sin cobro</button>
+      </div>
     </div>
   </div>
 
@@ -963,6 +1060,9 @@
     </button>
     <button type="button" class="nav-btn" data-view="clients">
       <span class="ico">👥</span><span>Clientas</span>
+    </button>
+    <button type="button" class="nav-btn" data-view="sales">
+      <span class="ico">💵</span><span>Cobros</span>
     </button>
     <button type="button" class="nav-btn" data-view="settings">
       <span class="ico">⚙️</span><span>Ajustes</span>
@@ -1095,6 +1195,8 @@
         },
         stops: [],
         clients: [],
+        sales: [],
+        productList: [],
         routeMeta: null,
         routeDirty: false
       };
@@ -1250,6 +1352,7 @@
     function switchView(viewName) {
       document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
       document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${viewName}`));
+      if (viewName === 'sales') openSalesView();
       if (viewName === 'route' && map && window.google) {
         setTimeout(() => {
           google.maps.event.trigger(map, 'resize');
@@ -1435,6 +1538,7 @@
 
     function pathConfig() { return `/users/${currentUser.uid}/meta/config`; }
     function pathStop(id) { return `/users/${currentUser.uid}/stops/${id}`; }
+    function pathSale(id) { return `/users/${currentUser.uid}/sales/${id}`; }
     function pathClient(id) { return `/users/${currentUser.uid}/clients/${id}`; }
 
     function outboxStorageKey() {
@@ -1448,8 +1552,10 @@
       const key = stateCacheStorageKey();
       if (!key) return;
       try {
+        // Los cobros antiguos viven en la nube; aquí solo se conservan los recientes
+        const cutoff = Date.now() - SALES_KEEP_MS;
         localStorage.setItem(key, JSON.stringify({
-          state,
+          state: { ...state, sales: state.sales.filter((x) => x.doneAt >= cutoff) },
           lastKnownSyncRev,
           savedAt: Date.now()
         }));
@@ -1471,7 +1577,9 @@
           settings: { ...def.settings, ...(parsed.state.settings || {}) },
           planner: { ...def.planner, ...(parsed.state.planner || {}) },
           stops: Array.isArray(parsed.state.stops) ? parsed.state.stops.filter(isRealItem) : [],
-          clients: Array.isArray(parsed.state.clients) ? parsed.state.clients.filter(isRealItem) : []
+          clients: Array.isArray(parsed.state.clients) ? parsed.state.clients.filter(isRealItem) : [],
+          sales: Array.isArray(parsed.state.sales) ? parsed.state.sales : [],
+          productList: Array.isArray(parsed.state.productList) ? parsed.state.productList : []
         };
         if (parsed.lastKnownSyncRev) lastKnownSyncRev = String(parsed.lastKnownSyncRev);
         renderAll();
@@ -1825,6 +1933,7 @@
         state.planner = { ...def.planner, ...(data.planner || {}) };
         state.routeMeta = data.routeMeta ?? null;
         state.routeDirty = Boolean(data.routeDirty);
+        state.productList = Array.isArray(data.productList) ? data.productList : [];
         // Solo una descarga completa confirma que ya tenemos los cambios del otro teléfono
         if (fromPull) lastKnownSyncRev = computeRemoteRev(data);
       } else {
@@ -3593,6 +3702,283 @@
       await sendOrQueueWrites(writes);
     }
 
+    /* ==================== PEDIDOS Y COBROS ==================== */
+    const PAY_LABELS = { cash: '💵 Efectivo', transfer: '📲 Transferencia', card: '💳 Tarjeta', none: 'Sin cobro' };
+    const STARTER_PRODUCTS = ['Shampoo', 'Gel de paprika', 'Gel de castaño'];
+    const LABEL_AMOUNT = /\$\s*(\d[\d,]*(?:\.\d{1,2})?)/;
+
+    // '' → null (sin monto); texto no numérico → NaN
+    function parseMoney(text) {
+      let t = String(text ?? '').replace(/[$\s]/g, '');
+      if (!t) return null;
+      if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+      else if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(t)) t = t.replace(/,/g, '');
+      if (!/^\d{1,6}(\.\d{1,2})?$/.test(t)) return NaN;
+      return Math.round(Number(t) * 100) / 100;
+    }
+    function formatMoney(n) {
+      const v = Math.round((Number(n) || 0) * 100) / 100;
+      return '$' + v.toLocaleString('en-US', {
+        minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2
+      });
+    }
+    function sumMoney(list, pick) {
+      return list.reduce((t, x) => t + Math.round((Number(pick(x)) || 0) * 100), 0) / 100;
+    }
+    function amountInLabel(label) {
+      const m = String(label || '').match(LABEL_AMOUNT);
+      return m ? parseMoney(m[1]) : null;
+    }
+    function stripAmount(label) {
+      return String(label || '').replace(LABEL_AMOUNT, '').replace(/\s{2,}/g, ' ').replace(/[\s,;-]+$/, '').trim();
+    }
+    // Monto esperado; las paradas de versiones anteriores lo traen escrito en el nombre
+    function expectedAmount(stop) {
+      if (Number.isFinite(stop.amount)) return stop.amount;
+      const fromLabel = amountInLabel(stop.label);
+      return Number.isFinite(fromLabel) ? fromLabel : null;
+    }
+
+    function parseProducts(text) {
+      return String(text || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
+        const m = x.match(/^(\d{1,2})\s*x?\s+(.+)$/i);
+        return m ? { qty: Number(m[1]), name: m[2].trim() } : { qty: 1, name: x };
+      });
+    }
+    function cleanProducts(text) {
+      return parseProducts(text).map((p) => (p.qty === 1 ? p.name : `${p.qty} ${p.name}`)).join(', ');
+    }
+    // Cada toque agrega uno: Shampoo → 2 Shampoo → 3 Shampoo
+    function addProduct(text, name) {
+      const items = parseProducts(text);
+      const same = items.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      if (same) same.qty++;
+      else items.push({ qty: 1, name });
+      return items.map((p) => (p.qty === 1 ? p.name : `${p.qty} ${p.name}`)).join(', ');
+    }
+    // Los productos usados más recientemente quedan primero
+    function learnProducts(text) {
+      const names = parseProducts(text).map((p) => p.name);
+      if (!names.length) return {};
+      const base = state.productList.length ? state.productList : STARTER_PRODUCTS;
+      const lower = new Set(names.map((n) => n.toLowerCase()));
+      const next = [...names, ...base.filter((n) => !lower.has(n.toLowerCase()))].slice(0, 30);
+      state.productList = next;
+      return { productList: next };
+    }
+    function renderProductChips(boxId) {
+      const list = state.productList.length ? state.productList : STARTER_PRODUCTS;
+      document.getElementById(boxId).innerHTML = list.slice(0, boxId === 'd-product-chips' ? 4 : 8)
+        .map((n) => `<button type="button" class="prod-chip" data-prod="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`).join('');
+    }
+    [['m-product-chips', 'm-products'], ['d-product-chips', 'd-products']].forEach(([boxId, inputId]) => {
+      document.getElementById(boxId).addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-prod]');
+        if (!chip) return;
+        const inp = document.getElementById(inputId);
+        inp.value = addProduct(inp.value, chip.dataset.prod);
+      });
+    });
+
+    function moneyByMethod(list, amountOf, methodOf) {
+      const out = {};
+      ['cash', 'transfer', 'card'].forEach((m) => {
+        out[m] = sumMoney(list.filter((x) => methodOf(x) === m), amountOf);
+      });
+      return out;
+    }
+
+    function renderMoneyCard() {
+      const el = document.getElementById('money-card');
+      const done = state.stops.filter((s) => s.done && Number.isFinite(s.collected));
+      const pending = state.stops.filter((s) => !s.done);
+      const collected = sumMoney(done, (s) => s.collected);
+      const toCollect = sumMoney(pending, expectedAmount);
+      const blank = pending.filter((s) => expectedAmount(s) === null).length;
+      if (!collected && !toCollect) { el.classList.remove('show'); return; }
+      const by = moneyByMethod(done, (s) => s.collected, (s) => s.payMethod);
+      const parts = ['cash', 'transfer', 'card'].filter((m) => by[m]).map((m) => `${PAY_LABELS[m]}: <b>${formatMoney(by[m])}</b>`);
+      el.innerHTML = `Cobrado: <strong>${formatMoney(collected)}</strong> · Por cobrar: <b>${formatMoney(toCollect)}</b>` +
+        (parts.length ? `<br/>${parts.join(' · ')}` : '') +
+        (blank ? `<br/><span style="color:#64748b;">${blank} pendiente(s) sin monto anotado</span>` : '');
+      el.classList.add('show');
+    }
+
+    // ----- Ventana de entrega: tocar la forma de pago confirma todo -----
+    let deliverTarget = null;
+    function openDeliver(kind, item) {
+      deliverTarget = { kind, id: item.id, item: { ...item } };
+      const amount = kind === 'deliver' ? expectedAmount(item) : (kind === 'sale' ? item.amount : item.collected);
+      document.getElementById('deliver-title').textContent =
+        `${kind === 'deliver' ? '✅ Entrega' : '✏️ Cobro'}: ${stripAmount(item.label) || 'Sin nombre'}`;
+      document.getElementById('d-amount').value = Number.isFinite(amount) && (amount > 0) ? String(amount) : '';
+      document.getElementById('d-products').value = item.products || '';
+      document.querySelector('[data-pay="none"]').textContent = kind === 'deliver' ? 'Entregar sin cobro' : 'Sin cobro';
+      renderProductChips('d-product-chips');
+      document.getElementById('deliver-backdrop').classList.add('open');
+    }
+    function closeDeliver() {
+      deliverTarget = null;
+      document.getElementById('deliver-backdrop').classList.remove('open');
+    }
+    document.getElementById('btn-close-deliver').addEventListener('click', closeDeliver);
+    document.getElementById('deliver-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'deliver-backdrop') closeDeliver();
+    });
+    document.getElementById('pay-grid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-pay]');
+      if (!btn || !deliverTarget) return;
+      let payMethod = btn.dataset.pay;
+      let amount = 0;
+      if (payMethod !== 'none') {
+        amount = parseMoney(document.getElementById('d-amount').value);
+        if (amount === null || Number.isNaN(amount) || amount === 0) {
+          toast(Number.isNaN(amount) ? '⚠️ Revisa el monto: escribe solo números.' : '⚠️ Escribe el monto o toca "sin cobro".');
+          document.getElementById('d-amount').focus();
+          return;
+        }
+      }
+      const { kind, item } = deliverTarget;
+      const products = cleanProducts(document.getElementById('d-products').value);
+      closeDeliver();
+      if (kind === 'deliver') await completeDelivery(item, { amount, payMethod, products });
+      else await correctCharge(kind, item, { amount, payMethod, products });
+    });
+
+    // Cada cobro se guarda aparte de la ruta: vaciarla o cerrarla nunca lo borra
+    function saveSale(stop, { amount, payMethod, products }, doneAt, now) {
+      const sale = {
+        id: stop.id,
+        label: stripAmount(stop.label) || 'Sin nombre',
+        address: stop.address || '',
+        phone: stop.phone || '',
+        clientId: stop.clientId || null,
+        products, amount, payMethod, doneAt,
+        updatedAt: now
+      };
+      state.sales = [sale, ...state.sales.filter((x) => x.id !== sale.id)];
+      markLocalEdit(pathSale(sale.id), now);
+      const { id, ...data } = sale;
+      return makeUpdateWrite(pathSale(id), data);
+    }
+
+    async function correctCharge(kind, item, charge) {
+      const now = Date.now();
+      const writes = [saveSale(item, charge, item.doneAt || now, now)];
+      const stop = state.stops.find((s) => s.id === item.id);
+      if (stop) {
+        Object.assign(stop, { collected: charge.amount, payMethod: charge.payMethod, products: charge.products, updatedAt: now });
+        markLocalEdit(pathStop(stop.id), now);
+        writes.push(makeUpdateWrite(pathStop(stop.id), {
+          collected: charge.amount, payMethod: charge.payMethod, products: charge.products, updatedAt: now
+        }));
+      }
+      markLocalEdit(pathConfig(), now);
+      writes.push(makeUpdateWrite(pathConfig(), { ...learnProducts(charge.products), syncRev: uid(), updatedAt: now }));
+      renderRoute();
+      renderSales();
+      await sendOrQueueWrites(writes, '✅ Cobro corregido');
+    }
+
+    // ----- Pestaña Cobros -----
+    let salesRange = 'day';
+    let salesOffset = 0;
+    let salesLoadSeq = 0;
+    const SALES_KEEP_MS = 70 * 24 * 60 * 60000;
+
+    function salesBounds() {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      let end;
+      if (salesRange === 'day') {
+        d.setDate(d.getDate() + salesOffset);
+        end = new Date(d); end.setDate(end.getDate() + 1);
+      } else if (salesRange === 'week') {
+        d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + salesOffset * 7);
+        end = new Date(d); end.setDate(end.getDate() + 7);
+      } else {
+        d.setDate(1); d.setMonth(d.getMonth() + salesOffset);
+        end = new Date(d); end.setMonth(end.getMonth() + 1);
+      }
+      return { from: d.getTime(), to: end.getTime() };
+    }
+    function salesLabel({ from, to }) {
+      const f = (ms, o) => new Date(ms).toLocaleDateString('es-MX', o);
+      if (salesRange === 'day') return (salesOffset === 0 ? 'Hoy, ' : '') + f(from, { weekday: 'long', day: 'numeric', month: 'long' });
+      if (salesRange === 'week') return `${f(from, { day: 'numeric', month: 'short' })} – ${f(to - 1, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+      return f(from, { month: 'long', year: 'numeric' });
+    }
+    function renderSales() {
+      const b = salesBounds();
+      const list = state.sales.filter((x) => x.doneAt >= b.from && x.doneAt < b.to).sort((x, y) => y.doneAt - x.doneAt);
+      const by = moneyByMethod(list, (x) => x.amount, (x) => x.payMethod);
+      document.querySelectorAll('[data-range]').forEach((el) => el.classList.toggle('active', el.dataset.range === salesRange));
+      document.getElementById('sales-label').textContent = salesLabel(b);
+      document.getElementById('sales-next').disabled = salesOffset >= 0;
+      document.getElementById('sales-total').textContent = formatMoney(sumMoney(list, (x) => x.amount));
+      document.getElementById('sales-count').textContent = `${list.length} ${list.length === 1 ? 'entrega' : 'entregas'}`;
+      document.getElementById('sales-methods').innerHTML = ['cash', 'transfer', 'card']
+        .map((m) => `<div><b>${formatMoney(by[m])}</b>${PAY_LABELS[m]}</div>`).join('');
+      let day = '';
+      document.getElementById('sales-list').innerHTML = list.length ? list.map((x) => {
+        const key = new Date(x.doneAt).toDateString();
+        let head = '';
+        if (salesRange !== 'day' && key !== day) {
+          const total = sumMoney(list.filter((y) => new Date(y.doneAt).toDateString() === key), (y) => y.amount);
+          head = `<div class="section-title"><span>${escapeHtml(new Date(x.doneAt).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><span>${formatMoney(total)}</span></div>`;
+        }
+        day = key;
+        return `${head}<div class="sale-row">
+          <div class="stop-info"><strong>${escapeHtml(x.label)}</strong>
+            <small>${formatClock(x.doneAt)} · ${PAY_LABELS[x.payMethod] || PAY_LABELS.none}</small>
+            ${x.products ? `<small>🧴 ${escapeHtml(x.products)}</small>` : ''}</div>
+          <span class="sale-amount">${formatMoney(x.amount)}</span>
+          <button type="button" class="mini-icon-btn" data-sale="${escapeHtml(x.id)}" title="Corregir cobro">✏️</button>
+        </div>`;
+      }).join('') : '<div class="empty">No hay cobros en este periodo.</div>';
+    }
+    async function openSalesView() {
+      renderSales();
+      const seq = ++salesLoadSeq;
+      const note = document.getElementById('sales-note');
+      if (!currentUser) return;
+      if (!navigator.onLine) { note.textContent = '📴 Sin señal: se muestran los cobros guardados en este teléfono.'; return; }
+      note.textContent = 'Actualizando...';
+      const b = salesBounds();
+      const pullStartMs = Date.now();
+      try {
+        await flushOutboxIfNeeded();
+        const cond = (op, v) => ({ fieldFilter: { field: { fieldPath: 'doneAt' }, op, value: toFsValue(v) } });
+        const rows = await restFetch(`/users/${currentUser.uid}:runQuery`, {
+          method: 'POST',
+          body: JSON.stringify({ structuredQuery: {
+            from: [{ collectionId: 'sales' }],
+            where: { compositeFilter: { op: 'AND', filters: [cond('GREATER_THAN_OR_EQUAL', b.from), cond('LESS_THAN', b.to)] } }
+          } })
+        }, 9000);
+        const remote = (rows || []).filter((r) => r.document).map((r) => fromFsDoc(r.document));
+        const inRange = (x) => x.doneAt >= b.from && x.doneAt < b.to;
+        const merged = mergeRemoteCollection(remote, state.sales.filter(inRange), pathSale, { fromPull: true, pullStartMs });
+        const ids = new Set(merged.map((x) => x.id));
+        state.sales = [...merged, ...state.sales.filter((x) => !inRange(x) && !ids.has(x.id))];
+        saveLocalStateCache();
+        if (seq === salesLoadSeq) note.textContent = '';
+      } catch (err) {
+        if (seq === salesLoadSeq) note.textContent = '⚠️ No se pudo actualizar; se muestra lo guardado en este teléfono.';
+      }
+      renderSales();
+    }
+    document.querySelectorAll('[data-range]').forEach((el) => el.addEventListener('click', () => {
+      salesRange = el.dataset.range; salesOffset = 0; openSalesView();
+    }));
+    document.getElementById('sales-prev').addEventListener('click', () => { salesOffset--; openSalesView(); });
+    document.getElementById('sales-next').addEventListener('click', () => { if (salesOffset < 0) { salesOffset++; openSalesView(); } });
+    document.getElementById('sales-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sale]');
+      const sale = btn && state.sales.find((x) => x.id === btn.dataset.sale);
+      if (sale) openDeliver('sale', sale);
+    });
+
     /* ==================== RENDERIZADO ==================== */
     function syncPlannerUI() {
       const isSched = state.planner.departureMode === 'scheduled';
@@ -3662,6 +4048,8 @@
         sumEl.classList.remove('show');
       }
 
+      renderMoneyCard();
+
       const pList = document.getElementById('pending-list');
       if (!pending.length) {
         pList.innerHTML = '<div class="empty">No tienes paradas pendientes.<br/>Toca el botón <b>+</b> para agregar entregas o agrégalas desde <b>Clientas</b>.</div>';
@@ -3694,11 +4082,14 @@
                 <div class="stop-num ${numClass}">${idx + 1}</div>
                 <div class="stop-info">
                   <div class="stop-title-row">
-                    <span class="stop-title">${escapeHtml(stop.label || 'Sin nombre')}</span>
+                    <span class="stop-title">${escapeHtml(stripAmount(stop.label) || 'Sin nombre')}</span>
+                    ${expectedAmount(stop) !== null ? `<span class="amount-chip">${formatMoney(expectedAmount(stop))}</span>` : ''}
                     ${pinHtml}
                   </div>
                   <div class="stop-addr">${escapeHtml(stop.address)}</div>
                   ${stop.phone ? `<div class="stop-phone">📱 ${escapeHtml(formatPhone(stop.phone))}</div>` : ''}
+                  ${stop.products ? `<div class="stop-order">🧴 ${escapeHtml(stop.products)}</div>` : ''}
+                  ${!stop.products && expectedAmount(stop) === null ? `<button type="button" class="add-order-btn" data-act="order" data-id="${stop.id}">＋ Monto y productos</button>` : ''}
                   ${metaHtml}
                 </div>
                 <div class="stop-side-tools">
@@ -3738,11 +4129,14 @@
               <div class="stop-num done-num">✓</div>
               <div class="stop-info">
                 <div class="stop-title-row">
-                  <span class="stop-title">${escapeHtml(stop.label || 'Sin nombre')}</span>
+                  <span class="stop-title">${escapeHtml(stripAmount(stop.label) || 'Sin nombre')}</span>
                   ${doneTimeChip}
                 </div>
                 <div class="stop-addr">${escapeHtml(stop.address)}</div>
+                ${stop.products ? `<div class="stop-order">🧴 ${escapeHtml(stop.products)}</div>` : ''}
+                <div class="stop-order"><b>${Number.isFinite(stop.collected) ? `${formatMoney(stop.collected)} · ${PAY_LABELS[stop.payMethod] || PAY_LABELS.none}` : 'Cobro no registrado'}</b></div>
               </div>
+              <button type="button" class="btn btn-outline btn-sm" data-act="edit-charge" data-id="${stop.id}" title="Corregir cobro">✏️</button>
               <button type="button" class="btn btn-outline btn-sm" data-act="undo" data-id="${stop.id}" title="Regresar a pendientes">↩️</button>
             </div>
           </div>
@@ -3809,11 +4203,12 @@
       renderRoute();
       renderClients();
       renderSettings();
+      renderSales();
       renderMap();
     }
 
     /* ==================== MODAL ==================== */
-    function openModal(mode, item = null) {
+    function openModal(mode, item = null, focusId = 'm-address') {
       if (modalAddressCtl) modalAddressCtl.cancel();
       modalApproxPoint = null;
       modalMode = mode;
@@ -3833,6 +4228,11 @@
       document.getElementById('modal-title').textContent = titleMap[mode];
       document.getElementById('btn-save-modal').textContent = isClient ? 'Guardar clienta' : 'Guardar parada';
       document.getElementById('m-pos-wrap').style.display = isClient ? 'none' : 'block';
+      document.getElementById('m-order-wrap').style.display = isClient ? 'none' : 'block';
+      const known = !isClient && item ? expectedAmount(item) : null;
+      document.getElementById('m-amount').value = known === null ? '' : String(known);
+      document.getElementById('m-products').value = (!isClient && item?.products) || '';
+      renderProductChips('m-product-chips');
 
       const syncWrap = document.getElementById('m-sync-wrap');
       const syncCheck = document.getElementById('m-sync-check');
@@ -3887,7 +4287,7 @@
 
       document.getElementById('modal-backdrop').classList.add('open');
       setTimeout(() => {
-        if (!document.getElementById('picker-backdrop').classList.contains('open')) addrInp.focus();
+        if (!document.getElementById('picker-backdrop').classList.contains('open')) document.getElementById(focusId).focus();
       }, 120);
     }
 
@@ -4007,69 +4407,91 @@
       } else if (act === 'wa') {
         openWhatsApp(stop);
       } else if (act === 'done') {
-        if (focusedPin?.stopId === id) clearFocusedPin();
-        const now = Date.now();
-        const rev = uid();
-
-        stop.done = true;
-        stop.fixedPos = 'auto';
-        stop.doneAt = now;
-        stop.updatedAt = now;
-        markLocalEdit(pathStop(id), now);
-        markLocalEdit(pathConfig(), now);
-
-        // Ajustar las horas restantes a la hora real de esta entrega
-        const etaWrites = [];
-        let metaPatch = {};
-        const remaining = state.stops.filter((s) => !s.done);
-        if (remaining.length && !state.routeDirty && getLastDeliveryInRoute()?.id === id) {
-          const { updatedStops, nextMeta } = computeTimingsPayload(
-            remaining, state.routeMeta, state.planner.serviceMin, now
-          );
-          const etaById = new Map(updatedStops.map((s) => [s.id, s.etaTimestamp]));
-          remaining.forEach((s) => {
-            const eta = etaById.get(s.id);
-            if (!eta) return;
-            s.etaTimestamp = eta;
-            s.updatedAt = now;
-            markLocalEdit(pathStop(s.id), now);
-            etaWrites.push(makeUpdateWrite(pathStop(s.id), { etaTimestamp: eta, updatedAt: now }));
-          });
-          state.routeMeta = nextMeta;
-          metaPatch = { routeMeta: nextMeta };
-        }
-        renderRoute();
-        renderMap();
-
-        const writes = [
-          ...etaWrites,
-          makeUpdateWrite(pathStop(id), {
-            done: true,
-            fixedPos: 'auto',
-            doneAt: now,
-            updatedAt: now
-          }),
-          makeUpdateWrite(pathConfig(), {
-            ...metaPatch,
-            lastDeliveryAt: now,
-            syncRev: rev,
-            updatedAt: now
-          })
-        ];
-        await sendOrQueueWrites(writes, '✅ Entrega completada');
+        openDeliver('deliver', stop);
+      } else if (act === 'order') {
+        openModal('edit-stop', stop, 'm-amount');
       }
     });
 
+    async function completeDelivery(item, charge) {
+      const id = item.id;
+      const stop = state.stops.find((s) => s.id === id) || { ...item };
+      if (focusedPin?.stopId === id) clearFocusedPin();
+      const now = Date.now();
+      const rev = uid();
+
+      stop.done = true;
+      stop.collected = charge.amount;
+      stop.payMethod = charge.payMethod;
+      stop.products = charge.products;
+      stop.fixedPos = 'auto';
+      stop.doneAt = now;
+      stop.updatedAt = now;
+      markLocalEdit(pathStop(id), now);
+      markLocalEdit(pathConfig(), now);
+
+      // Ajustar las horas restantes a la hora real de esta entrega
+      const etaWrites = [];
+      let metaPatch = {};
+      const remaining = state.stops.filter((s) => !s.done);
+      if (remaining.length && !state.routeDirty && getLastDeliveryInRoute()?.id === id) {
+        const { updatedStops, nextMeta } = computeTimingsPayload(
+          remaining, state.routeMeta, state.planner.serviceMin, now
+        );
+        const etaById = new Map(updatedStops.map((s) => [s.id, s.etaTimestamp]));
+        remaining.forEach((s) => {
+          const eta = etaById.get(s.id);
+          if (!eta) return;
+          s.etaTimestamp = eta;
+          s.updatedAt = now;
+          markLocalEdit(pathStop(s.id), now);
+          etaWrites.push(makeUpdateWrite(pathStop(s.id), { etaTimestamp: eta, updatedAt: now }));
+        });
+        state.routeMeta = nextMeta;
+        metaPatch = { routeMeta: nextMeta };
+      }
+      renderRoute();
+      renderMap();
+
+      const writes = [
+        saveSale(stop, charge, now, now),
+        ...etaWrites,
+        makeUpdateWrite(pathStop(id), {
+          done: true,
+          collected: charge.amount,
+          payMethod: charge.payMethod,
+          products: charge.products,
+          fixedPos: 'auto',
+          doneAt: now,
+          updatedAt: now
+        }),
+        makeUpdateWrite(pathConfig(), {
+          ...metaPatch,
+          ...learnProducts(charge.products),
+          lastDeliveryAt: now,
+          syncRev: rev,
+          updatedAt: now
+        })
+      ];
+      await sendOrQueueWrites(writes, charge.payMethod === 'none' ? '✅ Entregado sin cobro' : `✅ Cobrado ${formatMoney(charge.amount)}`);
+    }
+
     document.getElementById('done-list').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-act="undo"]');
+      const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const id = btn.dataset.id;
       const stop = state.stops.find((s) => s.id === id);
       if (!stop) return;
+      if (btn.dataset.act === 'edit-charge') { openDeliver('edit', stop); return; }
+      if (stop.collected > 0 && !confirm(`¿Regresar a pendientes? Se quitará el cobro de ${formatMoney(stop.collected)}.`)) return;
 
       const now = Date.now();
       const rev = uid();
 
+      state.sales = state.sales.filter((x) => x.id !== id);
+      markLocalDelete(pathSale(id), now);
+      stop.collected = null;
+      stop.payMethod = null;
       stop.done = false;
       stop.doneAt = null;
       stop.updatedAt = now;
@@ -4083,6 +4505,8 @@
         makeUpdateWrite(pathStop(id), {
           done: false,
           doneAt: null,
+          collected: null,
+          payMethod: null,
           updatedAt: now
         }),
         makeUpdateWrite(pathConfig(), {
@@ -4092,12 +4516,22 @@
           updatedAt: now
         })
       ];
+      writes.push(makeDeleteWrite(pathSale(id)));
       await sendOrQueueWrites(writes, '↩️ Parada devuelta a pendientes');
     });
 
     document.getElementById('btn-clear-done').addEventListener('click', async () => {
       const done = state.stops.filter((s) => s.done);
       if (!done.length) return;
+      const by = moneyByMethod(done, (s) => s.collected, (s) => s.payMethod);
+      const left = state.stops.length - done.length;
+      if (!confirm([
+        `Cerrar ruta: ${done.length} entrega(s)`,
+        `Cobrado: ${formatMoney(sumMoney(done, (s) => s.collected))}`,
+        `Efectivo ${formatMoney(by.cash)} · Transferencia ${formatMoney(by.transfer)} · Tarjeta ${formatMoney(by.card)}`,
+        left ? `Quedan ${left} pendiente(s), que seguirán en la ruta.` : '',
+        'Las entregadas se quitan de la lista; los cobros quedan guardados en Cobros.'
+      ].filter(Boolean).join('\n\n'))) return;
 
       const now = Date.now();
       const rev = uid();
@@ -4117,11 +4551,11 @@
         syncRev: rev,
         updatedAt: now
       }));
-      await sendOrQueueWrites(writes, '🧹 Entregadas limpiadas');
+      await sendOrQueueWrites(writes, '🏁 Ruta cerrada; los cobros están en 💵 Cobros');
     });
 
     document.getElementById('btn-reset-route').addEventListener('click', async () => {
-      if (!confirm('¿Vaciar todas las paradas de la ruta actual en todos tus dispositivos? Tu directorio de clientas no se borrará.')) return;
+      if (!confirm('¿Vaciar todas las paradas de la ruta actual en todos tus dispositivos? Tus clientas y los cobros ya registrados no se borrarán.')) return;
       clearFocusedPin();
 
       const now = Date.now();
@@ -4162,7 +4596,18 @@
           : 'Selecciona una dirección, pega un enlace o ubica el pin en el mapa.');
         return;
       }
-      const label = document.getElementById('m-label').value.trim() || modalLoc.address.split(',')[0];
+      const isStop = modalMode === 'add-stop' || modalMode === 'edit-stop';
+      const typedLabel = document.getElementById('m-label').value.trim();
+      const typedAmount = parseMoney(document.getElementById('m-amount').value);
+      if (isStop && Number.isNaN(typedAmount)) {
+        toast('⚠️ Revisa el monto: escribe solo números, por ejemplo 550.');
+        document.getElementById('m-amount').focus();
+        return;
+      }
+      // "Mary 3GP $550" → nombre "Mary 3GP" y monto 550, para no arrastrar cobros viejos al directorio
+      const amount = isStop ? (typedAmount ?? amountInLabel(typedLabel)) : null;
+      const products = isStop ? cleanProducts(document.getElementById('m-products').value) : '';
+      const label = (isStop ? stripAmount(typedLabel) : typedLabel) || modalLoc.address.split(',')[0];
       const phone = document.getElementById('m-phone').value.trim();
       const fixedPos = document.getElementById('m-fixed-pos').value;
       const syncChecked = document.getElementById('m-sync-check').checked;
@@ -4223,6 +4668,8 @@
           lat: Number(modalLoc.lat),
           lng: Number(modalLoc.lng),
           fixedPos,
+          amount,
+          products,
           done: false,
           order: minOrder,
           createdAt: now,
@@ -4238,6 +4685,7 @@
 
         markLocalEdit(pathConfig(), now);
         writes.push(makeUpdateWrite(pathConfig(), {
+          ...learnProducts(products),
           ...(state.routeMeta ? { routeDirty: true } : {}),
           syncRev: rev,
           updatedAt: now
@@ -4309,6 +4757,8 @@
           }
         }
 
+        const routeChanged = Boolean(state.routeMeta) && (coordsChanged ||
+          fixedPos !== (state.stops.find((s) => s.id === editingId)?.fixedPos || 'auto'));
         const targetStop = state.stops.find((s) => s.id === editingId);
         if (targetStop) {
           targetStop.clientId = finalClientId;
@@ -4318,9 +4768,11 @@
           targetStop.lat = Number(modalLoc.lat);
           targetStop.lng = Number(modalLoc.lng);
           targetStop.fixedPos = fixedPos;
+          targetStop.amount = amount;
+          targetStop.products = products;
           targetStop.updatedAt = now;
         }
-        if (state.routeMeta) state.routeDirty = true;
+        if (routeChanged) state.routeDirty = true;
 
         markLocalEdit(pathStop(editingId), now);
         writes.push(makeUpdateWrite(pathStop(editingId), {
@@ -4331,12 +4783,15 @@
           lat: Number(modalLoc.lat),
           lng: Number(modalLoc.lng),
           fixedPos,
+          amount,
+          products,
           updatedAt: now
         }));
 
         markLocalEdit(pathConfig(), now);
         writes.push(makeUpdateWrite(pathConfig(), {
-          ...(state.routeMeta ? { routeDirty: true } : {}),
+          ...learnProducts(products),
+          ...(routeChanged ? { routeDirty: true } : {}),
           syncRev: rev,
           updatedAt: now
         }));
@@ -4480,7 +4935,9 @@
         const newStop = {
           id: newStopId,
           clientId: c.id,
-          label: c.label,
+          label: stripAmount(c.label) || c.label,
+          amount: null,
+          products: '',
           phone: c.phone || '',
           address: c.address,
           lat: Number(c.lat),
@@ -4578,7 +5035,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.5.3',
+        version: '3.6',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
