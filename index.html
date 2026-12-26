@@ -537,6 +537,9 @@
     .picker-addr {
       font-size: 14px; font-weight: 800; color: var(--text);
       line-height: 1.3; margin-bottom: 3px; word-break: break-word;
+      /* Alto fijo de 2 líneas: si cambiara, el mapa se redimensionaría y parpadearía */
+      height: 2.6em; overflow: hidden;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     }
     .picker-coords {
       font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -862,7 +865,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.5.1 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.5.2 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1099,7 +1102,6 @@
     let currentUser = null;
     let unsubscribers = [];
     let map = null;
-    let infoWindow = null;
     let loadedMapsKey = '';
     let mapMarkers = [];
     let routePolyline = null;
@@ -1273,7 +1275,6 @@
 
     function clearFocusedPin() {
       focusedPin = null;
-      if (infoWindow) infoWindow.close();
       document.getElementById('btn-fit-route').classList.remove('show');
     }
 
@@ -2654,6 +2655,11 @@
     }
 
     /* ==================== SELECTOR MANUAL DE PIN EN EL MAPA ==================== */
+    // Diferencias menores a ~1 m son ajustes del propio mapa, no movimientos de la persona
+    function isSamePoint(a, b) {
+      return Boolean(a && b) && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
+    }
+
     function updatePickerReadout() {
       if (!pickerCoords) return;
       pickerAddress = '';
@@ -2678,6 +2684,8 @@
           : '📴 Sin señal para abrir el mapa interactivo.');
         return;
       }
+      // Cerrar el teclado antes de mostrar el mapa para que no cambie de tamaño al abrirse
+      if (document.activeElement) document.activeElement.blur();
       pickerTarget = target;
       pickerSession++;
       const near = approxPoint || (target === 'modal' && !modalLoc ? modalApproxPoint : null);
@@ -2728,7 +2736,9 @@
           wrapEl.classList.remove('dragging');
           const c = pickerMap.getCenter();
           if (!c) return;
-          pickerCoords = { lat: c.lat(), lng: c.lng() };
+          const center = { lat: c.lat(), lng: c.lng() };
+          if (isSamePoint(center, pickerCoords)) return;
+          pickerCoords = center;
           updatePickerReadout();
         });
       } else {
@@ -2787,7 +2797,7 @@
         // Usar el punto que se ve bajo el pin en este instante
         const c = pickerMap?.getCenter();
         const point = c ? { lat: c.lat(), lng: c.lng() } : { ...pickerCoords };
-        const settled = Math.abs(point.lat - pickerCoords.lat) < 1e-6 && Math.abs(point.lng - pickerCoords.lng) < 1e-6;
+        const settled = isSamePoint(point, pickerCoords);
         const finalAddr = (settled && pickerAddress) || await reverseGeocode(point.lat, point.lng);
         if (session !== pickerSession) return;
         const picked = {
@@ -2875,7 +2885,6 @@
         streetViewControl: false,
         fullscreenControl: false
       });
-      infoWindow = new google.maps.InfoWindow();
       renderMap();
     }
 
@@ -2999,9 +3008,9 @@
       if (focusedPin) {
         fitBtn.classList.add('show');
         const focusPos = { lat: focusedPin.lat, lng: focusedPin.lng };
-        let anchorMarker = matchedFocusMarker;
-        if (!anchorMarker) {
-          anchorMarker = new google.maps.Marker({
+        // Las paradas ya tienen su pin numerado; una clienta fuera de la ruta usa un punto azul
+        if (!matchedFocusMarker) {
+          mapMarkers.push(new google.maps.Marker({
             position: focusPos,
             map,
             title: focusedPin.label,
@@ -3014,25 +3023,14 @@
               strokeColor: '#ffffff',
               strokeWeight: 3
             }
-          });
-          mapMarkers.push(anchorMarker);
+          }));
         }
         map.setCenter(focusPos);
         map.setZoom(17);
-        if (infoWindow) {
-          infoWindow.setContent(`
-            <div style="max-width:210px;font-family:-apple-system,sans-serif;line-height:1.3;">
-              <strong style="font-size:13px;color:#0f172a;display:block;">📍 ${escapeHtml(focusedPin.label)}</strong>
-              <span style="font-size:11.5px;color:#475569;">${escapeHtml(focusedPin.address)}</span>
-            </div>
-          `);
-          infoWindow.open(map, anchorMarker);
-        }
         return;
       }
 
       fitBtn.classList.remove('show');
-      if (infoWindow) infoWindow.close();
 
       if (hasPoints) {
         map.fitBounds(bounds, 40);
@@ -3843,7 +3841,9 @@
       updateModalPickerButton();
 
       document.getElementById('modal-backdrop').classList.add('open');
-      setTimeout(() => addrInp.focus(), 120);
+      setTimeout(() => {
+        if (!document.getElementById('picker-backdrop').classList.contains('open')) addrInp.focus();
+      }, 120);
     }
 
     function closeModal() {
@@ -4537,7 +4537,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.5.1',
+        version: '3.5.2',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
