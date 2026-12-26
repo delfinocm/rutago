@@ -370,6 +370,8 @@
     }
 
     .stop-addr { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.3; word-break: break-word; }
+    .stop-phone { font-size: 13px; font-weight: 700; color: var(--primary-dark); margin-top: 3px; }
+    .stop-phone a { color: inherit; text-decoration: none; }
     .stop-meta {
       display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;
       font-size: 12px; font-weight: 700; color: var(--primary-dark);
@@ -865,7 +867,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.5.2 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.5.3 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1256,6 +1258,36 @@
       }
     }
 
+    const FOCUS_ZOOM = 17;
+    let focusTimers = [];
+
+    function cancelFocusChecks() {
+      focusTimers.forEach(clearTimeout);
+      focusTimers = [];
+    }
+
+    // Comprueba que el mapa haya quedado sobre la parada recién guardada y, si algo
+    // lo movió (teclado al cerrarse, carga lenta del mapa), lo vuelve a acercar.
+    function ensureMapFocus() {
+      cancelFocusChecks();
+      focusTimers = [400, 1200, 2500].map((ms) => setTimeout(() => {
+        if (!focusedPin || !document.getElementById('view-route').classList.contains('active')) return;
+        if (window.scrollY > 0) window.scrollTo(0, 0);
+        if (!map || !window.google) return;
+        const c = map.getCenter();
+        const inPlace = c && map.getZoom() === FOCUS_ZOOM &&
+          isSamePoint({ lat: c.lat(), lng: c.lng() }, focusedPin);
+        if (!inPlace) {
+          google.maps.event.trigger(map, 'resize');
+          map.setCenter({ lat: focusedPin.lat, lng: focusedPin.lng });
+          map.setZoom(FOCUS_ZOOM);
+        }
+      }, ms));
+    }
+    // En cuanto la persona toca la pantalla, el mapa deja de acomodarse solo
+    document.addEventListener('pointerdown', cancelFocusChecks, { capture: true, passive: true });
+    document.addEventListener('wheel', cancelFocusChecks, { capture: true, passive: true });
+
     function focusMapOnPin(pinData) {
       focusedPin = {
         lat: Number(pinData.lat),
@@ -1271,9 +1303,11 @@
         renderMap();
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      ensureMapFocus();
     }
 
     function clearFocusedPin() {
+      cancelFocusChecks();
       focusedPin = null;
       document.getElementById('btn-fit-route').classList.remove('show');
     }
@@ -1347,6 +1381,14 @@
     function parseDurationSec(str) {
       if (!str) return 0;
       return parseInt(String(str).replace('s', ''), 10) || 0;
+    }
+
+    // 6561234567 → 656 123 4567 (solo para mostrar; otros formatos quedan como se escribieron)
+    function formatPhone(phone) {
+      const raw = String(phone || '').trim();
+      return /^\d{10}$/.test(raw.replace(/[\s().-]/g, ''))
+        ? raw.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')
+        : raw;
     }
 
     function extractFirstName(label) {
@@ -3026,7 +3068,9 @@
           }));
         }
         map.setCenter(focusPos);
-        map.setZoom(17);
+        map.setZoom(FOCUS_ZOOM);
+        // Si hay otro pin en el mismo lugar (p. ej. Casa), que el número quede encima
+        if (matchedFocusMarker) matchedFocusMarker.setZIndex(130);
         return;
       }
 
@@ -3654,6 +3698,7 @@
                     ${pinHtml}
                   </div>
                   <div class="stop-addr">${escapeHtml(stop.address)}</div>
+                  ${stop.phone ? `<div class="stop-phone">📱 ${escapeHtml(formatPhone(stop.phone))}</div>` : ''}
                   ${metaHtml}
                 </div>
                 <div class="stop-side-tools">
@@ -4296,21 +4341,17 @@
           updatedAt: now
         }));
 
-        if (coordsChanged) {
-          focusedPin = {
-            lat: Number(modalLoc.lat),
-            lng: Number(modalLoc.lng),
-            label,
-            address: modalLoc.address,
-            stopId: editingId
-          };
-        }
-
         closeModal();
         renderClients();
         renderRoute();
-        if (coordsChanged) focusMapOnPin(focusedPin);
-        else renderMap();
+        // Siempre mostrar la parada editada para comprobar que la dirección sea correcta
+        focusMapOnPin({
+          lat: modalLoc.lat,
+          lng: modalLoc.lng,
+          label,
+          address: modalLoc.address,
+          stopId: editingId
+        });
         await sendOrQueueWrites(writes, syncChecked ? '✅ Parada y directorio actualizados' : '✅ Parada actualizada');
       } else if (modalMode === 'add-client') {
         const newClientId = uid();
@@ -4537,7 +4578,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.5.2',
+        version: '3.5.3',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
