@@ -572,6 +572,25 @@
     .deliver-amount { font-size: 28px !important; font-weight: 800; text-align: center; }
     .pay-grid { display: grid; gap: 9px; }
     .pay-grid .btn { min-height: 54px; font-size: 16px; }
+    .route-switch {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+      padding: 11px 14px; margin-bottom: 10px; font-family: inherit; font-size: 14px; font-weight: 800;
+      color: var(--text); text-align: left; cursor: pointer;
+    }
+    .route-switch small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 1px; }
+    .route-row { display: flex; gap: 6px; align-items: stretch; margin-bottom: 8px; }
+    .route-pick {
+      flex: 1; min-width: 0; text-align: left; font-family: inherit; cursor: pointer; background: #fff;
+      border: 1.5px solid var(--border); border-radius: 11px; padding: 10px 12px; color: var(--text);
+      font-size: 14.5px; font-weight: 800; word-break: break-word;
+    }
+    .route-pick.active { border-color: var(--primary); background: #f0fdfa; }
+    .route-pick small { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+    .route-row .mini-icon-btn { width: 42px; height: auto; }
+    .next-info { font-size: 14px; color: var(--muted); line-height: 1.4; margin-bottom: 14px; word-break: break-word; }
+    .next-info b { display: block; font-size: 22px; color: var(--text); }
+    #next-go { font-size: 20px; min-height: 72px !important; flex-direction: row; }
     .choice-btn { flex-direction: column; gap: 3px; min-height: 66px !important; }
     .choice-btn small { font-size: 12.5px; font-weight: 600; opacity: 0.9; }
     .choice-btn small:empty { display: none; }
@@ -749,6 +768,9 @@
 
     <div class="container">
       <!-- PANEL RÁPIDO DE SALIDA -->
+      <button type="button" class="route-switch" id="btn-routes" aria-haspopup="dialog">
+        <span id="route-switch-text"></span><span aria-hidden="true">▾</span>
+      </button>
       <div class="card planner-card">
         <div class="planner-row">
           <div class="seg-group" role="group" aria-label="Modo de salida">
@@ -937,7 +959,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.7 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.8 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1009,6 +1031,45 @@
       </label>
 
       <button type="button" class="btn btn-primary btn-block" id="btn-save-modal">Guardar parada</button>
+    </div>
+  </div>
+
+  <!-- ==================== MIS RUTAS ==================== -->
+  <div class="modal-backdrop" id="routes-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="routes-title">
+      <div class="modal-header">
+        <h2 id="routes-title">Mis rutas</h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
+      </div>
+      <div id="routes-list"></div>
+      <button type="button" class="btn btn-soft btn-block" id="btn-new-route">＋ Programar otra ruta</button>
+      <div id="route-form" style="display:none; margin-top:14px;">
+        <div class="field">
+          <label for="r-when">Día y hora de salida</label>
+          <input type="datetime-local" id="r-when" />
+        </div>
+        <div class="field">
+          <label for="r-name">Nombre (opcional)</label>
+          <input type="text" id="r-name" placeholder="Ej. Zona Sur" autocomplete="off" />
+        </div>
+        <button type="button" class="btn btn-primary btn-block" id="btn-save-route">Guardar ruta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SIGUIENTE PARADA ==================== -->
+  <div class="modal-backdrop" id="next-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="next-title">
+      <div class="modal-header">
+        <h2 id="next-title"></h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
+      </div>
+      <div id="next-body"></div>
+      <div class="pay-grid">
+        <a class="btn btn-nav choice-btn" id="next-go" target="_blank" rel="noopener"></a>
+        <button type="button" class="btn btn-wa" id="next-wa">💬 Avisar que voy en camino</button>
+        <button type="button" class="btn btn-outline" data-close>Ver la ruta</button>
+      </div>
     </div>
   </div>
 
@@ -1219,8 +1280,33 @@
       last: '📌 Última'
     };
 
+    // Cada teléfono elige qué ruta tiene abierta; las rutas en sí se sincronizan entre ambos
+    let activeRouteId = 'main';
+
+    // state.stops / planner / routeMeta / routeDirty siempre se refieren a la ruta abierta.
+    // Los datos completos viven en state.allStops, state.main (ruta principal) y state.routes.
+    function bindRoutes(raw) {
+      const active = () => raw.routes.find((r) => r.id === activeRouteId) || raw.main;
+      const define = (key, get, set) => Object.defineProperty(raw, key, { get, set, enumerable: false, configurable: true });
+      ['planner', 'routeMeta', 'routeDirty'].forEach((k) => define(k, () => active()[k], (v) => { active()[k] = v; }));
+      define('stops',
+        () => raw.allStops.filter((x) => routeIdOf(x, raw) === active().id),
+        (list) => {
+          const id = active().id;
+          raw.allStops = [...raw.allStops.filter((x) => routeIdOf(x, raw) !== id), ...list];
+        });
+      return raw;
+    }
+    // Una parada cuya ruta ya no existe aparece en la principal: nunca se pierde
+    function routeIdOf(stop, st = state) {
+      return st.routes.some((r) => r.id === stop.routeId) ? stop.routeId : 'main';
+    }
+    function currentRoute() {
+      return state.routes.find((r) => r.id === activeRouteId) || state.main;
+    }
+
     function defaultState() {
-      return {
+      return bindRoutes({
         settings: {
           apiKey: '',
           home: null,
@@ -1229,19 +1315,18 @@
           waTemplateNow: DEFAULT_WA_NOW,
           waTemplateScheduled: DEFAULT_WA_SCHED
         },
-        planner: {
-          departureMode: 'now',
-          scheduledIso: '',
-          serviceMin: 10,
-          returnHome: true
+        main: {
+          id: 'main',
+          planner: { departureMode: 'now', scheduledIso: '', serviceMin: 10, returnHome: true },
+          routeMeta: null,
+          routeDirty: false
         },
-        stops: [],
+        routes: [],
+        allStops: [],
         clients: [],
         sales: [],
-        productList: [],
-        routeMeta: null,
-        routeDirty: false
-      };
+        productList: []
+      });
     }
 
     let state = defaultState();
@@ -1473,7 +1558,7 @@
 
     function findPendingStopsForClient(client) {
       if (!client) return [];
-      return state.stops.filter((s) => {
+      return state.allStops.filter((s) => {
         if (s.done) return false;
         if (s.clientId && s.clientId === client.id) return true;
         if (!s.clientId && s.address === client.address && s.label === client.label) return true;
@@ -1580,6 +1665,7 @@
 
     function pathConfig() { return `/users/${currentUser.uid}/meta/config`; }
     function pathStop(id) { return `/users/${currentUser.uid}/stops/${id}`; }
+    function pathRoute(id) { return `/users/${currentUser.uid}/routes/${id}`; }
     function pathSale(id) { return `/users/${currentUser.uid}/sales/${id}`; }
     function pathClient(id) { return `/users/${currentUser.uid}/clients/${id}`; }
 
@@ -1604,6 +1690,11 @@
       } catch (e) {}
     }
 
+    function activeRouteKey() { return currentUser ? `rutago_active_route_${currentUser.uid}` : ''; }
+    function loadActiveRouteId() {
+      try { return localStorage.getItem(activeRouteKey()) || 'main'; } catch (e) { return 'main'; }
+    }
+
     function hydrateFromLocalStateCache() {
       const key = stateCacheStorageKey();
       if (!key) return false;
@@ -1613,16 +1704,24 @@
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.state) return false;
         const def = defaultState();
-        state = {
-          ...def,
-          ...parsed.state,
-          settings: { ...def.settings, ...(parsed.state.settings || {}) },
-          planner: { ...def.planner, ...(parsed.state.planner || {}) },
-          stops: Array.isArray(parsed.state.stops) ? parsed.state.stops.filter(isRealItem) : [],
-          clients: Array.isArray(parsed.state.clients) ? parsed.state.clients.filter(isRealItem) : [],
-          sales: Array.isArray(parsed.state.sales) ? parsed.state.sales : [],
-          productList: Array.isArray(parsed.state.productList) ? parsed.state.productList : []
-        };
+        const old = parsed.state; // hasta v3.7 había una sola ruta: stops, planner, routeMeta
+        const list = (x) => (Array.isArray(x) ? x : []);
+        const main = old.main || { planner: old.planner, routeMeta: old.routeMeta, routeDirty: old.routeDirty };
+        activeRouteId = loadActiveRouteId();
+        state = bindRoutes({
+          settings: { ...def.settings, ...(old.settings || {}) },
+          main: {
+            id: 'main',
+            planner: { ...def.main.planner, ...(main.planner || {}) },
+            routeMeta: main.routeMeta || null,
+            routeDirty: Boolean(main.routeDirty)
+          },
+          routes: list(old.routes),
+          allStops: list(old.allStops || old.stops).filter(isRealItem),
+          clients: list(old.clients).filter(isRealItem),
+          sales: list(old.sales),
+          productList: list(old.productList)
+        });
         if (parsed.lastKnownSyncRev) lastKnownSyncRev = String(parsed.lastKnownSyncRev);
         renderAll();
         if (state.settings.apiKey && (state.settings.apiKey !== loadedMapsKey || !(window.google && google.maps))) {
@@ -1636,7 +1735,7 @@
 
     // Registros incompletos que v3.4 podía crear al editar algo ya borrado en el otro teléfono
     function isRealItem(item) {
-      return Boolean(item && (item.address || (Number.isFinite(item.lat) && Number.isFinite(item.lng))));
+      return Boolean(item && (item.isRoute || item.address || (Number.isFinite(item.lat) && Number.isFinite(item.lng))));
     }
 
     function loadOutbox() {
@@ -1764,7 +1863,7 @@
     // Una edición parcial solo se aplica si la parada/clienta aún existe (evita paradas fantasma)
     function withExistsGuard(w) {
       if (!w.update || w.currentDocument || w.update.fields?.createdAt) return w;
-      if (!/\/(stops|clients)\/[^/]+$/.test(w.update.name)) return w;
+      if (!/\/(stops|clients|routes)\/[^/]+$/.test(w.update.name)) return w;
       return { ...w, currentDocument: { exists: true } };
     }
 
@@ -1858,10 +1957,45 @@
       return saveOutbox(q);
     }
 
+    // planner/routeMeta/routeDirty pertenecen a la ruta abierta: si no es la principal,
+    // se separan de la configuración general y se guardan en el documento de esa ruta.
+    function splitRouteWrites(writes) {
+      const route = currentRoute();
+      return writes.flatMap((w) => {
+        const { forMain, ...write } = w;
+        if (forMain || route.id === 'main' || !write.update?.name.endsWith('/meta/config')) return [write];
+        const keys = ['planner', 'routeMeta', 'routeDirty'].filter((k) => k in write.update.fields);
+        if (!keys.length) return [write];
+        const now = Date.now();
+        markLocalEdit(pathRoute(route.id), now);
+        const patch = { updatedAt: now };
+        keys.forEach((k) => { patch[k] = route[k]; });
+        const fields = Object.fromEntries(Object.entries(write.update.fields).filter(([k]) => !keys.includes(k)));
+        return [
+          makeUpdateWrite(pathRoute(route.id), patch),
+          { ...write, update: { ...write.update, fields }, updateMask: { fieldPaths: write.updateMask.fieldPaths.filter((k) => !keys.includes(k)) } }
+        ];
+      });
+    }
+
+    // Marca que hay que recalcular una ruta cualquiera, esté abierta o no
+    function markRouteDirty(routeId, now) {
+      const r = routeId === 'main' ? state.main : state.routes.find((x) => x.id === routeId);
+      if (!r || !r.routeMeta) return [];
+      r.routeDirty = true;
+      if (routeId === 'main') {
+        markLocalEdit(pathConfig(), now);
+        return [{ ...makeUpdateWrite(pathConfig(), { routeDirty: true, updatedAt: now }), forMain: true }];
+      }
+      markLocalEdit(pathRoute(routeId), now);
+      return [makeUpdateWrite(pathRoute(routeId), { routeDirty: true, updatedAt: now })];
+    }
+
     // Todo cambio se guarda primero en la cola del teléfono y después se envía,
     // así no se pierde aunque la app se cierre a medio envío.
-    async function sendOrQueueWrites(writes, successToast = '') {
-      if (!currentUser || !writes || !writes.length) return false;
+    async function sendOrQueueWrites(rawWrites, successToast = '') {
+      if (!currentUser || !rawWrites || !rawWrites.length) return false;
+      const writes = splitRouteWrites(rawWrites);
       saveLocalStateCache();
       const stored = enqueueBatch(writes);
       if (!stored) {
@@ -1972,17 +2106,15 @@
       const def = defaultState();
       if (data) {
         state.settings = { ...def.settings, ...(data.settings || {}) };
-        state.planner = { ...def.planner, ...(data.planner || {}) };
-        state.routeMeta = data.routeMeta ?? null;
-        state.routeDirty = Boolean(data.routeDirty);
+        state.main.planner = { ...def.main.planner, ...(data.planner || {}) };
+        state.main.routeMeta = data.routeMeta ?? null;
+        state.main.routeDirty = Boolean(data.routeDirty);
         state.productList = Array.isArray(data.productList) ? data.productList : [];
         // Solo una descarga completa confirma que ya tenemos los cambios del otro teléfono
         if (fromPull) lastKnownSyncRev = computeRemoteRev(data);
       } else {
         state.settings = def.settings;
-        state.planner = def.planner;
-        state.routeMeta = null;
-        state.routeDirty = false;
+        state.main = def.main;
       }
       saveLocalStateCache();
       renderSettings();
@@ -2035,12 +2167,20 @@
     }
 
     function applyStopsList(remoteList, opts = {}) {
-      const merged = mergeRemoteCollection(remoteList, state.stops, pathStop, opts);
+      const merged = mergeRemoteCollection(remoteList, state.allStops, pathStop, opts);
       merged.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      state.stops = merged;
+      state.allStops = merged;
       saveLocalStateCache();
       renderRoute();
       renderMap();
+    }
+
+    function applyRoutesList(remoteList, opts = {}) {
+      const def = defaultState();
+      state.routes = mergeRemoteCollection(remoteList, state.routes, pathRoute, opts)
+        .map((r) => ({ ...r, planner: { ...def.main.planner, ...(r.planner || {}) }, routeMeta: r.routeMeta || null, routeDirty: Boolean(r.routeDirty) }));
+      saveLocalStateCache();
+      renderRoute();
     }
 
     function applyClientsList(remoteList, opts = {}) {
@@ -2058,15 +2198,16 @@
 
       needsPostFlushPull = false;
       pullsInProgress++;
-      let cfgData, stopsList, clientsList;
+      let cfgData, stopsList, clientsList, routesList;
       try {
         // Primero la revisión y luego las listas: así un cambio simultáneo nunca se da por visto
         cfgData = preloadedCfg !== null
           ? preloadedCfg
           : fromFsDoc(await restFetch(`${uidBase}/meta/config`, { method: 'GET' }, 8000, true));
-        [stopsList, clientsList] = await Promise.all([
+        [stopsList, clientsList, routesList] = await Promise.all([
           restListCollection(`${uidBase}/stops`),
-          restListCollection(`${uidBase}/clients`)
+          restListCollection(`${uidBase}/clients`),
+          restListCollection(`${uidBase}/routes`)
         ]);
       } catch (err) {
         needsPostFlushPull = true;
@@ -2077,6 +2218,7 @@
 
       const opts = { fromPull: true, pullStartMs };
       applyConfigData(cfgData, opts);
+      applyRoutesList(routesList, opts);
       applyStopsList(stopsList, opts);
       applyClientsList(clientsList, opts);
 
@@ -2248,6 +2390,14 @@
         applyStopsList(list, { fromPull: false });
       }, () => {});
 
+      const unsubRoutes = onSnapshot(collection(db, 'users', user.uid, 'routes'), (snap) => {
+        if (snap.metadata.fromCache) return;
+        const list = [];
+        snap.forEach((d) => list.push({ ...d.data(), id: d.id }));
+        applyRoutesList(list, { fromPull: false });
+        renderMap();
+      }, () => {});
+
       const unsubClients = onSnapshot(userClientsCol(), (snap) => {
         if (snap.metadata.fromCache) return;
         const list = [];
@@ -2255,7 +2405,7 @@
         applyClientsList(list, { fromPull: false });
       }, () => {});
 
-      unsubscribers = [unsubConfig, unsubStops, unsubClients];
+      unsubscribers = [unsubConfig, unsubStops, unsubRoutes, unsubClients];
     }
 
     function wakeUpSyncIfNeeded() {
@@ -3453,6 +3603,10 @@
       }
 
       clearFocusedPin();
+      const routeAtStart = currentRoute().id;
+      const assertSameRoute = () => {
+        if (currentRoute().id !== routeAtStart) throw new Error('Cambiaste de ruta: vuelve a tocar Optimizar.');
+      };
 
       const btnOpt = document.getElementById('btn-optimize');
       const btnRec = document.getElementById('btn-recalc-order');
@@ -3463,6 +3617,7 @@
         if (useGps) {
           toast('Obteniendo ubicación GPS...');
           originPoint = await getCurrentPositionPromise();
+          assertSameRoute();
         } else if (resumePoint) {
           originPoint = { lat: resumePoint.lat, lng: resumePoint.lng };
         } else {
@@ -3646,6 +3801,7 @@
           returnLegMeters: returnLeg ? (returnLeg.distanceMeters || 0) : 0
         };
 
+        assertSameRoute();
         const { updatedStops, nextMeta } = computeTimingsPayload(orderedPending, baseMeta, state.planner.serviceMin);
 
         const now = Date.now();
@@ -3861,7 +4017,7 @@
       const by = moneyByMethod(done, (s) => s.collected, (s) => s.payMethod);
       const parts = ['cash', 'transfer', 'card'].filter((m) => by[m]).map((m) => `${PAY_LABELS[m]}: <b>${formatMoney(by[m])}</b>`);
       const blank = pending.filter((s) => expectedAmount(s) === null).length;
-      el.innerHTML = `<b>🚗 Ruta actual</b><br/>Cobrado: <strong>${formatMoney(sumMoney(done, (s) => s.collected))}</strong> · Por cobrar: <b>${formatMoney(sumMoney(pending, expectedAmount))}</b>` +
+      el.innerHTML = `<b>🚗 ${state.routes.length ? escapeHtml(routeTitle(currentRoute())) : 'Ruta actual'}</b><br/>Cobrado: <strong>${formatMoney(sumMoney(done, (s) => s.collected))}</strong> · Por cobrar: <b>${formatMoney(sumMoney(pending, expectedAmount))}</b>` +
         (parts.length ? `<br/>${parts.join(' · ')}` : '') +
         (failed.length ? `<br/>No entregadas: <b>${failed.length}</b> (${formatMoney(sumMoney(failed, expectedAmount))})` : '') +
         (blank ? `<br/><span style="color:#64748b;">${blank} pendiente(s) sin monto anotado</span>` : '');
@@ -3929,7 +4085,7 @@
     async function correctCharge(kind, item, charge) {
       const now = Date.now();
       const writes = [saveSale(item, charge, item.doneAt || now, now)];
-      const stop = state.stops.find((s) => s.id === item.id);
+      const stop = state.allStops.find((s) => s.id === item.id);
       if (stop) {
         Object.assign(stop, { collected: charge.amount, payMethod: charge.payMethod, products: charge.products, updatedAt: now });
         markLocalEdit(pathStop(stop.id), now);
@@ -4072,6 +4228,7 @@
     }
 
     function renderRoute() {
+      renderRouteSwitch();
       syncPlannerUI();
       const pending = state.stops.filter((s) => !s.done);
       const done = state.stops
@@ -4203,6 +4360,7 @@
             <button type="button" class="btn btn-soft btn-sm" data-act="undo" data-id="${stop.id}">↩️ Volver a la ruta</button>
             <button type="button" class="btn btn-danger btn-sm" data-act="del" data-id="${stop.id}">🗑️ Quitar</button>
           </div>
+          <button type="button" class="btn btn-outline btn-sm btn-block" style="margin-top:8px;" data-act="move" data-id="${stop.id}">📅 Mover a otra ruta</button>
         </div>
       `).join('');
 
@@ -4451,7 +4609,7 @@
       });
     });
 
-    document.querySelectorAll('#origin-backdrop, #fail-backdrop').forEach((box) => {
+    document.querySelectorAll('#origin-backdrop, #fail-backdrop, #routes-backdrop, #next-backdrop').forEach((box) => {
       box.addEventListener('click', (e) => {
         if (e.target === box || e.target.closest('[data-close]')) box.classList.remove('open');
       });
@@ -4529,6 +4687,223 @@
       }
     });
 
+    /* ==================== MIS RUTAS ==================== */
+    function routeWhen(r) {
+      const ms = new Date(r.planner?.scheduledIso || NaN).getTime();
+      return Number.isFinite(ms) ? ms : 0;
+    }
+    function routeTitle(r) {
+      if (r.id === 'main') return 'Ruta principal';
+      return r.name || (routeWhen(r) ? `${formatShortDate(routeWhen(r))}, ${formatClock(routeWhen(r))}` : 'Ruta sin fecha');
+    }
+    function routeDetail(r) {
+      const n = state.allStops.filter((x) => !x.done && routeIdOf(x) === r.id).length;
+      const showWhen = routeWhen(r) && (r.id === 'main' ? r.planner.departureMode === 'scheduled' : r.name);
+      return `${showWhen ? `${formatShortDate(routeWhen(r))}, ${formatClock(routeWhen(r))} · ` : ''}${n} ${n === 1 ? 'pendiente' : 'pendientes'}`;
+    }
+    function sortedRoutes() {
+      return [state.main, ...[...state.routes].sort((a, b) => routeWhen(a) - routeWhen(b))];
+    }
+    function renderRouteSwitch() {
+      const cur = currentRoute();
+      const today = new Date().toDateString();
+      const other = state.routes.filter((r) => r.id !== cur.id && routeWhen(r) && new Date(routeWhen(r)).toDateString() === today)
+        .sort((a, b) => routeWhen(a) - routeWhen(b))[0];
+      const note = other
+        ? `⏰ También hoy: ${other.name ? `${other.name}, ` : ''}${formatClock(routeWhen(other))}`
+        : (state.routes.length ? routeDetail(cur) : 'Toca para programar otra ruta');
+      document.getElementById('route-switch-text').innerHTML = `🗂️ ${escapeHtml(routeTitle(cur))}<small>${escapeHtml(note)}</small>`;
+    }
+
+    let movingStopId = null;
+    let editingRouteId = null;
+    function openRoutes(stopToMove = null) {
+      movingStopId = stopToMove ? stopToMove.id : null;
+      document.getElementById('routes-title').textContent = stopToMove
+        ? `¿A qué ruta pasa ${stripAmount(stopToMove.label) || 'esta parada'}?` : 'Mis rutas';
+      document.getElementById('route-form').style.display = 'none';
+      renderRoutesList();
+      document.getElementById('routes-backdrop').classList.add('open');
+    }
+    function renderRoutesList() {
+      const cur = currentRoute().id;
+      const list = movingStopId ? sortedRoutes().filter((r) => r.id !== cur) : sortedRoutes();
+      document.getElementById('routes-list').innerHTML = list.map((r) => `
+        <div class="route-row">
+          <button type="button" class="route-pick ${r.id === cur ? 'active' : ''}" data-ract="pick" data-id="${escapeHtml(r.id)}">
+            ${escapeHtml(routeTitle(r))}<small>${r.id === cur ? 'Abierta · ' : ''}${escapeHtml(routeDetail(r))}</small></button>
+          ${r.id !== 'main' && !movingStopId ? `
+            <button type="button" class="mini-icon-btn" data-ract="edit" data-id="${escapeHtml(r.id)}" title="Cambiar fecha o nombre">✏️</button>
+            <button type="button" class="mini-icon-btn del" data-ract="del" data-id="${escapeHtml(r.id)}" title="Eliminar ruta">🗑️</button>` : ''}
+        </div>`).join('');
+    }
+    function openRouteForm(route = null) {
+      editingRouteId = route ? route.id : null;
+      let when = new Date();
+      when.setDate(when.getDate() + 1);
+      when.setHours(10, 0, 0, 0);
+      if (route && routeWhen(route)) when = new Date(routeWhen(route));
+      document.getElementById('r-when').value = toLocalDatetimeValue(when);
+      document.getElementById('r-name').value = route?.name || '';
+      document.getElementById('btn-save-route').textContent = route ? 'Guardar cambios'
+        : (movingStopId ? 'Crear ruta y mover' : 'Crear ruta');
+      const form = document.getElementById('route-form');
+      form.style.display = 'block';
+      form.scrollIntoView({ block: 'nearest' });
+    }
+    function setActiveRoute(id) {
+      activeRouteId = id;
+      try { localStorage.setItem(activeRouteKey(), id); } catch (e) {}
+      clearFocusedPin();
+      document.getElementById('departure-datetime').value = '';
+      renderRoute();
+      renderSales();
+      renderMap();
+      expireScheduleIfPast();
+    }
+    // Quita la ruta de la lista; devuelve lo que hay que enviar a la nube
+    function removeRoute(id, now) {
+      state.routes = state.routes.filter((r) => r.id !== id);
+      markLocalDelete(pathRoute(id), now);
+      if (activeRouteId === id) setActiveRoute('main');
+      return [makeDeleteWrite(pathRoute(id))];
+    }
+    function syncTick(now) {
+      markLocalEdit(pathConfig(), now);
+      return makeUpdateWrite(pathConfig(), { syncRev: uid(), updatedAt: now });
+    }
+
+    // La parada llega a la otra ruta como pendiente, con su pedido y monto
+    function moveStopWrites(stop, routeId, now) {
+      const inTarget = state.allStops.filter((x) => !x.done && routeIdOf(x) === routeId);
+      const patch = {
+        routeId, done: false, doneAt: null, failReason: null, collected: null, payMethod: null, fixedPos: 'auto',
+        legSec: null, legMeters: null, etaTimestamp: null,
+        order: inTarget.length ? Math.max(...inTarget.map((x) => x.order ?? 0)) + 1 : 0, updatedAt: now
+      };
+      Object.assign(stop, patch);
+      state.allStops = [...state.allStops].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      markLocalEdit(pathStop(stop.id), now);
+      return [makeUpdateWrite(pathStop(stop.id), patch), ...markRouteDirty(routeId, now)];
+    }
+    async function finishMove(routeId, extraWrites, now) {
+      const stop = state.allStops.find((x) => x.id === movingStopId);
+      movingStopId = null;
+      document.getElementById('routes-backdrop').classList.remove('open');
+      if (!stop) return;
+      const target = state.routes.find((r) => r.id === routeId) || state.main;
+      const writes = [...extraWrites, ...moveStopWrites(stop, routeId, now), syncTick(now)];
+      renderRoute();
+      renderMap();
+      await sendOrQueueWrites(writes, `📅 Movida a "${routeTitle(target)}"`);
+    }
+
+    document.getElementById('btn-routes').addEventListener('click', () => openRoutes());
+    document.getElementById('btn-new-route').addEventListener('click', () => openRouteForm());
+    document.getElementById('routes-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-ract]');
+      if (!btn) return;
+      const { ract, id } = btn.dataset;
+      const route = id === 'main' ? state.main : state.routes.find((r) => r.id === id);
+      if (!route) return;
+      const now = Date.now();
+      if (ract === 'pick' && movingStopId) { await finishMove(id, [], now); return; }
+      if (ract === 'pick') {
+        document.getElementById('routes-backdrop').classList.remove('open');
+        setActiveRoute(id);
+        return;
+      }
+      if (ract === 'edit') { openRouteForm(route); return; }
+      const inRoute = state.allStops.filter((x) => routeIdOf(x) === id);
+      if (!confirm(`¿Eliminar la ruta "${routeTitle(route)}"${inRoute.length ? ` y sus ${inRoute.length} parada(s)` : ''}? Tus clientas y los cobros registrados no se borran.`)) return;
+      const writes = inRoute.map((x) => { markLocalDelete(pathStop(x.id), now); return makeDeleteWrite(pathStop(x.id)); });
+      state.allStops = state.allStops.filter((x) => !inRoute.includes(x));
+      writes.push(...removeRoute(id, now), syncTick(now));
+      renderRoutesList();
+      renderRoute();
+      renderMap();
+      await sendOrQueueWrites(writes, '🗑️ Ruta eliminada');
+    });
+    document.getElementById('btn-save-route').addEventListener('click', async () => {
+      const ms = new Date(document.getElementById('r-when').value || NaN).getTime();
+      const name = document.getElementById('r-name').value.trim().slice(0, 40);
+      if (!Number.isFinite(ms) || ms <= Date.now()) {
+        toast('⚠️ Elige un día y una hora que aún no hayan pasado.');
+        return;
+      }
+      const now = Date.now();
+      const scheduledIso = new Date(ms).toISOString();
+      const existing = state.routes.find((r) => r.id === editingRouteId);
+      if (existing) {
+        const timeChanged = routeWhen(existing) !== ms;
+        existing.name = name;
+        existing.planner = { ...existing.planner, departureMode: 'scheduled', scheduledIso };
+        if (timeChanged && existing.routeMeta) existing.routeDirty = true;
+        markLocalEdit(pathRoute(existing.id), now);
+        const writes = [
+          makeUpdateWrite(pathRoute(existing.id), { name, planner: existing.planner, routeDirty: existing.routeDirty, updatedAt: now }),
+          syncTick(now)
+        ];
+        document.getElementById('route-form').style.display = 'none';
+        renderRoutesList();
+        renderRoute();
+        await sendOrQueueWrites(writes, '✅ Ruta actualizada');
+        return;
+      }
+      const route = {
+        id: uid(), isRoute: true, name,
+        planner: { ...state.planner, departureMode: 'scheduled', scheduledIso },
+        routeMeta: null, routeDirty: false, createdAt: now, updatedAt: now
+      };
+      state.routes = [...state.routes, route];
+      markLocalEdit(pathRoute(route.id), now);
+      const { id, ...data } = route;
+      const created = makeUpdateWrite(pathRoute(id), data);
+      if (movingStopId) { await finishMove(id, [created], now); return; }
+      document.getElementById('routes-backdrop').classList.remove('open');
+      setActiveRoute(id);
+      await sendOrQueueWrites([created, syncTick(now)], `📅 Ruta creada: ${routeTitle(route)}`);
+    });
+
+    /* ==================== SIGUIENTE PARADA ==================== */
+    let nextStopId = null;
+    function openNextStop() {
+      const next = state.stops.find((x) => !x.done);
+      const go = document.getElementById('next-go');
+      const wa = document.getElementById('next-wa');
+      const body = document.getElementById('next-body');
+      nextStopId = next ? next.id : null;
+      if (next) {
+        document.getElementById('next-title').textContent = 'Siguiente parada';
+        body.innerHTML = `<div class="next-info"><b>${escapeHtml(stripAmount(next.label) || 'Sin nombre')}</b>${escapeHtml(next.address)}` +
+          `${next.etaTimestamp && !state.routeDirty ? `<br/>🕐 Llegas ~${formatClock(next.etaTimestamp)}` : ''}` +
+          `${state.routeDirty ? '<br/>⚠️ La ruta cambió: conviene optimizarla antes de seguir.' : ''}</div>`;
+        go.textContent = '🧭 Ir';
+        go.href = `https://www.google.com/maps/dir/?api=1&destination=${Number(next.lat)},${Number(next.lng)}&travelmode=driving`;
+        go.style.display = '';
+        wa.style.display = next.phone ? '' : 'none';
+      } else {
+        const failed = state.stops.filter((x) => x.done && x.failReason && x.failReason !== 'canceled').length;
+        const home = state.planner.returnHome && state.settings.home;
+        document.getElementById('next-title').textContent = '🎉 Terminaste la ruta';
+        body.innerHTML = `<div class="next-info">${failed ? `Quedan ${failed} no entregada(s): puedes volver a intentarlas o moverlas a otra ruta. ` : ''}Los cobros ya están guardados; toca "Cerrar ruta" cuando quieras limpiar la lista.</div>`;
+        go.style.display = home ? '' : 'none';
+        if (home) {
+          go.textContent = '🏠 Ir a Casa';
+          go.href = `https://www.google.com/maps/dir/?api=1&destination=${Number(home.lat)},${Number(home.lng)}&travelmode=driving`;
+        }
+        wa.style.display = 'none';
+      }
+      document.getElementById('next-backdrop').classList.add('open');
+    }
+    document.getElementById('next-go').addEventListener('click', () => {
+      document.getElementById('next-backdrop').classList.remove('open');
+    });
+    document.getElementById('next-wa').addEventListener('click', () => {
+      const stop = state.stops.find((x) => x.id === nextStopId);
+      if (stop) openWhatsApp(stop);
+    });
+
     let failTarget = null;
     document.getElementById('fail-grid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fail]');
@@ -4584,6 +4959,7 @@
       }
       renderRoute();
       renderMap();
+      openNextStop();
 
       const writes = [
         ...(charge ? [saveSale(stop, charge, now, now)] : []),
@@ -4616,6 +4992,7 @@
       const id = btn.dataset.id;
       const stop = state.stops.find((s) => s.id === id);
       if (!stop) return;
+      if (btn.dataset.act === 'move') { openRoutes(stop); return; }
       if (btn.dataset.act === 'del') {
         if (!confirm(`¿Quitar a "${stripAmount(stop.label) || stop.address}" de la ruta?`)) return;
         const ts = Date.now();
@@ -4649,7 +5026,7 @@
       stop.done = false;
       stop.doneAt = null;
       stop.updatedAt = now;
-      state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      state.stops = state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       if (state.routeMeta) state.routeDirty = true;
       markLocalEdit(pathStop(id), now);
       markLocalEdit(pathConfig(), now);
@@ -4688,17 +5065,20 @@
       if (!confirm([
         `¿Cerrar ruta? ${delivered} entregada(s)` + (done.length > delivered ? ` y ${done.length - delivered} cancelada(s)` : '') + ' se quitarán de la lista.',
         left ? `${left} parada(s) sin entregar seguirán en la ruta.` : '',
+        currentRoute().id !== 'main' && !left ? `"${routeTitle(currentRoute())}" se quitará de tus rutas.` : '',
         'El resumen queda guardado en la pestaña Cobros.'
       ].filter(Boolean).join('\n\n'))) return;
 
       const now = Date.now();
       const rev = uid();
       const doneIds = new Set(done.map((s) => s.id));
+      const closedRoute = currentRoute();
       state.stops = state.stops.filter((s) => !doneIds.has(s.id));
+      const writes = [];
+      if (closedRoute.id !== 'main' && !left) writes.push(...removeRoute(closedRoute.id, now));
       renderRoute();
       renderMap();
 
-      const writes = [];
       done.forEach((s) => {
         markLocalDelete(pathStop(s.id), now);
         writes.push(makeDeleteWrite(pathStop(s.id)));
@@ -4713,7 +5093,7 @@
     });
 
     document.getElementById('btn-reset-route').addEventListener('click', async () => {
-      if (!confirm('¿Vaciar todas las paradas de la ruta actual en todos tus dispositivos? Tus clientas y los cobros ya registrados no se borrarán.')) return;
+      if (!confirm(`¿Vaciar todas las paradas de ${state.routes.length ? `"${routeTitle(currentRoute())}"` : 'la ruta actual'} en todos tus dispositivos? Tus clientas y los cobros ya registrados no se borrarán.`)) return;
       clearFocusedPin();
 
       const now = Date.now();
@@ -4820,6 +5200,7 @@
         const newStop = {
           id: newStopId,
           clientId: linkedClientId,
+          routeId: currentRoute().id,
           label,
           phone,
           address: modalLoc.address,
@@ -4833,8 +5214,7 @@
           createdAt: now,
           updatedAt: now
         };
-        state.stops.unshift(newStop);
-        state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        state.stops = [newStop, ...state.stops].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         if (state.routeMeta) state.routeDirty = true;
 
         markLocalEdit(pathStop(newStopId), now);
@@ -5020,7 +5400,7 @@
 
         if (syncChecked && modalMatchingStopIds.length > 0) {
           modalMatchingStopIds.forEach((sid) => {
-            const st = state.stops.find((s) => s.id === sid);
+            const st = state.allStops.find((s) => s.id === sid);
             if (st) {
               st.clientId = editingId;
               st.label = label;
@@ -5041,12 +5421,14 @@
               updatedAt: now
             }));
           });
-          if (coordsChanged && state.routeMeta) state.routeDirty = true;
+          if (coordsChanged) {
+            const touched = new Set(modalMatchingStopIds.map((sid) => state.allStops.find((x) => x.id === sid)).filter(Boolean).map((x) => routeIdOf(x)));
+            touched.forEach((rid) => writes.push(...markRouteDirty(rid, now)));
+          }
         }
 
         markLocalEdit(pathConfig(), now);
         writes.push(makeUpdateWrite(pathConfig(), {
-          ...(syncChecked && modalMatchingStopIds.length > 0 && coordsChanged && state.routeMeta ? { routeDirty: true } : {}),
           syncRev: rev,
           updatedAt: now
         }));
@@ -5093,6 +5475,7 @@
         const newStop = {
           id: newStopId,
           clientId: c.id,
+          routeId: currentRoute().id,
           label: stripAmount(c.label) || c.label,
           amount: null,
           products: '',
@@ -5106,8 +5489,7 @@
           createdAt: now,
           updatedAt: now
         };
-        state.stops.push(newStop);
-        state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        state.stops = [...state.stops, newStop].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         if (state.routeMeta) state.routeDirty = true;
         renderRoute();
         renderMap();
@@ -5123,7 +5505,7 @@
             updatedAt: now
           })
         ];
-        await sendOrQueueWrites(writes, `➕ ${extractFirstName(c.label)} agregada a la ruta`);
+        await sendOrQueueWrites(writes, `➕ ${extractFirstName(c.label)} agregada ${state.routes.length ? `a "${routeTitle(currentRoute())}"` : 'a la ruta'}`);
       } else if (cact === 'locate') {
         focusMapOnPin({
           lat: c.lat,
@@ -5193,7 +5575,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.7',
+        version: '3.8',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
