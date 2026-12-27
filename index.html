@@ -572,6 +572,15 @@
     .deliver-amount { font-size: 28px !important; font-weight: 800; text-align: center; }
     .pay-grid { display: grid; gap: 9px; }
     .pay-grid .btn { min-height: 54px; font-size: 16px; }
+    .choice-btn { flex-direction: column; gap: 3px; min-height: 66px !important; }
+    .choice-btn small { font-size: 12.5px; font-weight: 600; opacity: 0.9; }
+    .choice-btn small:empty { display: none; }
+    .fail-btn {
+      width: 100%; margin-top: 8px; padding: 9px; border-radius: 9px; cursor: pointer;
+      border: 1px solid var(--border); background: #fff; color: #9f1239;
+      font-size: 12.5px; font-weight: 700; font-family: inherit;
+    }
+    .stop-num.fail-num { background: #9f1239; }
     .sales-total { text-align: center; padding: 6px 0 10px; }
     .sales-total strong { display: block; font-size: 32px; color: var(--primary-dark); }
     .sales-total span { font-size: 13px; color: var(--muted); }
@@ -767,10 +776,7 @@
           </div>
         </div>
 
-        <div class="action-grid">
-          <button type="button" class="btn btn-primary" id="btn-optimize">✨ Optimizar ruta</button>
-          <button type="button" class="btn btn-soft" id="btn-gps-reopt">📡 Desde GPS</button>
-        </div>
+        <button type="button" class="btn btn-primary btn-block" id="btn-optimize">✨ Optimizar ruta</button>
 
         <div class="dirty-banner" id="dirty-banner">
           <button type="button" class="btn btn-amber btn-block btn-sm" id="btn-recalc-order">
@@ -781,7 +787,6 @@
 
       <!-- RESUMEN DE RUTA -->
       <div class="route-summary" id="route-summary"></div>
-      <div class="money-card" id="money-card"></div>
 
       <!-- PENDIENTES -->
       <div class="section-title">
@@ -791,6 +796,11 @@
       <div id="pending-list"></div>
 
       <!-- COMPLETADAS -->
+      <div id="failed-section" style="display:none;">
+        <div class="section-title"><span>No entregadas (<span id="failed-count">0</span>)</span></div>
+        <div id="failed-list"></div>
+      </div>
+
       <div id="done-section" style="display:none;">
         <div class="section-title">
           <span>Entregadas (<span id="done-count">0</span>)</span>
@@ -823,6 +833,7 @@
   <!-- ==================== VISTA COBROS ==================== -->
   <section id="view-sales" class="view">
     <div class="container">
+      <div class="money-card" id="money-card"></div>
       <div class="card">
         <div class="seg-group" style="display:flex;" role="group" aria-label="Periodo">
           <button type="button" class="seg-btn active" data-range="day" style="flex:1;">Día</button>
@@ -926,7 +937,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.6 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.7 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -998,6 +1009,35 @@
       </label>
 
       <button type="button" class="btn btn-primary btn-block" id="btn-save-modal">Guardar parada</button>
+    </div>
+  </div>
+
+  <!-- ==================== DESDE DÓNDE OPTIMIZAR ==================== -->
+  <div class="modal-backdrop" id="origin-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="origin-title">
+      <div class="modal-header">
+        <h2 id="origin-title">¿Desde dónde sales?</h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
+      </div>
+      <div class="pay-grid">
+        <button type="button" class="btn btn-primary choice-btn" id="origin-gps">📡 Desde donde estoy (GPS)<small id="origin-gps-note"></small></button>
+        <button type="button" class="btn btn-outline choice-btn" id="origin-home">🏠 Desde Casa<small id="origin-home-note"></small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== NO ENTREGADO ==================== -->
+  <div class="modal-backdrop" id="fail-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fail-title">
+      <div class="modal-header">
+        <h2 id="fail-title">No entregado</h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
+      </div>
+      <div class="pay-grid" id="fail-grid">
+        <button type="button" class="btn btn-outline choice-btn" data-fail="absent">🚪 No estaba o no salió</button>
+        <button type="button" class="btn btn-outline choice-btn" data-fail="canceled">❌ Canceló el pedido</button>
+        <button type="button" class="btn btn-outline choice-btn" data-fail="other">📝 Otro motivo</button>
+      </div>
     </div>
   </div>
 
@@ -1168,6 +1208,8 @@
 
     const DEFAULT_WA_NOW = '¡Hola {nombre}! Ya voy en camino con tu pedido de Farmasi, llego en aprox. {eta} (alrededor de las {hora}) 🚗✨';
     const DEFAULT_WA_SCHED = '¡Hola {nombre}! Te aviso que pasaré con tu pedido de Farmasi aprox. a las {hora} 🚗✨';
+
+    const FAIL_LABELS = { absent: '🚪 No estaba o no salió', canceled: '❌ Canceló', other: '📝 No entregado' };
 
     const FIXED_LABELS = {
       first: '📌 1.ª fija',
@@ -2127,7 +2169,7 @@
           setSyncStatus('online', `Sincronizado ${formatClock(Date.now())}`);
           if (showFeedback) {
             const pend = state.stops.filter((s) => !s.done).length;
-            const done = state.stops.filter((s) => s.done).length;
+            const done = state.stops.filter((s) => s.done && !s.failReason).length;
             toast(`☁️ Al día: ${pend} pendientes, ${done} entregadas`);
           }
         } else {
@@ -3252,8 +3294,30 @@
       return data.routes[0];
     }
 
+    // Si ya pasó la hora programada, vuelve sola a "Salir ahora"
+    function expireScheduleIfPast() {
+      if (!currentUser || state.planner.departureMode !== 'scheduled') return;
+      if (document.activeElement === document.getElementById('departure-datetime')) return;
+      const when = new Date(state.planner.scheduledIso || 0).getTime();
+      if (when > Date.now()) return;
+      state.planner.departureMode = 'now';
+      syncPlannerUI();
+      toast('⏰ Ya pasó la hora programada: cambié a "Salir ahora".');
+      saveConfigPatch({ planner: state.planner });
+    }
+    setInterval(() => {
+      if (document.visibilityState === 'visible') expireScheduleIfPast();
+    }, 20000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') expireScheduleIfPast();
+    });
+
     function resolveDepartureInfo(forceNow) {
       const nowMs = Date.now();
+      if (forceNow && state.planner.departureMode === 'scheduled') {
+        state.planner.departureMode = 'now';
+        syncPlannerUI();
+      }
       if (forceNow || state.planner.departureMode !== 'scheduled') {
         return { startTimeMs: nowMs, departureTimeIso: null, isScheduled: false };
       }
@@ -3278,7 +3342,7 @@
       if (!meta) return null;
       const startDay = new Date(meta.startTimeMs).toDateString();
       return state.stops
-        .filter((s) => s.done && s.doneAt &&
+        .filter((s) => s.done && s.doneAt && s.failReason !== 'canceled' &&
           s.doneAt >= (meta.calculatedAt || meta.startTimeMs) &&
           s.doneAt >= meta.startTimeMs - 60 * 60000 &&
           new Date(s.doneAt).toDateString() === startDay)
@@ -3391,9 +3455,8 @@
       clearFocusedPin();
 
       const btnOpt = document.getElementById('btn-optimize');
-      const btnGps = document.getElementById('btn-gps-reopt');
       const btnRec = document.getElementById('btn-recalc-order');
-      btnOpt.disabled = btnGps.disabled = btnRec.disabled = true;
+      btnOpt.disabled = btnRec.disabled = true;
 
       try {
         let originPoint;
@@ -3624,7 +3687,7 @@
         console.error(err);
         toast(err.message || 'No se pudo calcular la ruta.');
       } finally {
-        btnOpt.disabled = btnGps.disabled = btnRec.disabled = false;
+        btnOpt.disabled = btnRec.disabled = false;
       }
     }
 
@@ -3788,18 +3851,19 @@
       return out;
     }
 
+    // Totales de la ruta en curso: solo en la pestaña Cobros, para que nadie los vea en Ruta
     function renderMoneyCard() {
       const el = document.getElementById('money-card');
       const done = state.stops.filter((s) => s.done && Number.isFinite(s.collected));
       const pending = state.stops.filter((s) => !s.done);
-      const collected = sumMoney(done, (s) => s.collected);
-      const toCollect = sumMoney(pending, expectedAmount);
-      const blank = pending.filter((s) => expectedAmount(s) === null).length;
-      if (!collected && !toCollect) { el.classList.remove('show'); return; }
+      const failed = state.stops.filter((s) => s.done && s.failReason);
+      if (!state.stops.length) { el.classList.remove('show'); return; }
       const by = moneyByMethod(done, (s) => s.collected, (s) => s.payMethod);
       const parts = ['cash', 'transfer', 'card'].filter((m) => by[m]).map((m) => `${PAY_LABELS[m]}: <b>${formatMoney(by[m])}</b>`);
-      el.innerHTML = `Cobrado: <strong>${formatMoney(collected)}</strong> · Por cobrar: <b>${formatMoney(toCollect)}</b>` +
+      const blank = pending.filter((s) => expectedAmount(s) === null).length;
+      el.innerHTML = `<b>🚗 Ruta actual</b><br/>Cobrado: <strong>${formatMoney(sumMoney(done, (s) => s.collected))}</strong> · Por cobrar: <b>${formatMoney(sumMoney(pending, expectedAmount))}</b>` +
         (parts.length ? `<br/>${parts.join(' · ')}` : '') +
+        (failed.length ? `<br/>No entregadas: <b>${failed.length}</b> (${formatMoney(sumMoney(failed, expectedAmount))})` : '') +
         (blank ? `<br/><span style="color:#64748b;">${blank} pendiente(s) sin monto anotado</span>` : '');
       el.classList.add('show');
     }
@@ -4011,7 +4075,7 @@
       syncPlannerUI();
       const pending = state.stops.filter((s) => !s.done);
       const done = state.stops
-        .filter((s) => s.done)
+        .filter((s) => s.done && !s.failReason)
         .sort((a, b) => (b.doneAt ?? b.updatedAt ?? 0) - (a.doneAt ?? a.updatedAt ?? 0));
 
       document.getElementById('pending-count').textContent = pending.length;
@@ -4113,10 +4177,34 @@
                 <button type="button" class="btn btn-wa btn-sm" data-act="wa" data-id="${stop.id}">💬 WhatsApp</button>
                 <button type="button" class="btn btn-soft btn-sm" data-act="done" data-id="${stop.id}">✅ Listo</button>
               </div>
+              <button type="button" class="fail-btn" data-act="fail" data-id="${stop.id}">🚫 No entregado</button>
             </div>
           `;
         }).join('');
       }
+
+      const failed = state.stops.filter((s) => s.done && s.failReason)
+        .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+      document.getElementById('failed-section').style.display = failed.length ? 'block' : 'none';
+      document.getElementById('failed-count').textContent = failed.length;
+      document.getElementById('failed-list').innerHTML = failed.map((stop) => `
+        <div class="stop-card">
+          <div class="stop-top">
+            <div class="stop-num fail-num">✕</div>
+            <div class="stop-info">
+              <span class="stop-title">${escapeHtml(stripAmount(stop.label) || 'Sin nombre')}</span>
+              <div class="stop-addr">${escapeHtml(stop.address)}</div>
+              ${stop.phone ? `<div class="stop-phone">📱 ${escapeHtml(formatPhone(stop.phone))}</div>` : ''}
+              ${stop.products ? `<div class="stop-order">🧴 ${escapeHtml(stop.products)}</div>` : ''}
+              <div class="stop-order"><b>${FAIL_LABELS[stop.failReason] || FAIL_LABELS.other}</b> · ${formatClock(stop.doneAt)}</div>
+            </div>
+          </div>
+          <div class="action-grid" style="margin-top:10px;">
+            <button type="button" class="btn btn-soft btn-sm" data-act="undo" data-id="${stop.id}">↩️ Volver a la ruta</button>
+            <button type="button" class="btn btn-danger btn-sm" data-act="del" data-id="${stop.id}">🗑️ Quitar</button>
+          </div>
+        </div>
+      `).join('');
 
       const dList = document.getElementById('done-list');
       dList.innerHTML = done.map((stop) => {
@@ -4326,7 +4414,7 @@
     document.getElementById('mode-sched').addEventListener('click', () => {
       state.planner.departureMode = 'scheduled';
       const dtInput = document.getElementById('departure-datetime');
-      if (!dtInput.value) {
+      if (!dtInput.value || new Date(dtInput.value).getTime() <= Date.now()) {
         const d = new Date(Date.now() + 60 * 60000);
         d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
         dtInput.value = toLocalDatetimeValue(d);
@@ -4363,8 +4451,32 @@
       });
     });
 
-    document.getElementById('btn-optimize').addEventListener('click', () => runRouteCalculation({ useGps: false, keepManualOrder: false }));
-    document.getElementById('btn-gps-reopt').addEventListener('click', () => runRouteCalculation({ useGps: true, keepManualOrder: false }));
+    document.querySelectorAll('#origin-backdrop, #fail-backdrop').forEach((box) => {
+      box.addEventListener('click', (e) => {
+        if (e.target === box || e.target.closest('[data-close]')) box.classList.remove('open');
+      });
+    });
+    document.getElementById('btn-optimize').addEventListener('click', () => {
+      if (!state.stops.some((s) => !s.done)) {
+        toast('Agrega al menos una parada para optimizar.');
+        return;
+      }
+      expireScheduleIfPast();
+      const sched = state.planner.departureMode === 'scheduled';
+      const when = sched ? new Date(state.planner.scheduledIso).getTime() : 0;
+      document.getElementById('origin-gps-note').textContent = sched ? 'Salir ahora (quita la hora programada)' : 'Salir ahora';
+      document.getElementById('origin-home-note').textContent = !state.settings.home
+        ? 'Primero guarda tu Casa en Ajustes'
+        : (sched ? `Programada: ${formatShortDate(when)} ${formatClock(when)}` : 'Salir ahora');
+      document.getElementById('origin-home').disabled = !state.settings.home;
+      document.getElementById('origin-backdrop').classList.add('open');
+    });
+    [['origin-gps', true], ['origin-home', false]].forEach(([btnId, useGps]) => {
+      document.getElementById(btnId).addEventListener('click', () => {
+        document.getElementById('origin-backdrop').classList.remove('open');
+        runRouteCalculation({ useGps, keepManualOrder: false });
+      });
+    });
     document.getElementById('btn-recalc-order').addEventListener('click', () => runRouteCalculation({ useGps: false, keepManualOrder: true }));
 
     document.getElementById('pending-list').addEventListener('click', async (e) => {
@@ -4408,12 +4520,27 @@
         openWhatsApp(stop);
       } else if (act === 'done') {
         openDeliver('deliver', stop);
+      } else if (act === 'fail') {
+        failTarget = { ...stop };
+        document.getElementById('fail-title').textContent = `🚫 No entregado: ${stripAmount(stop.label) || 'Sin nombre'}`;
+        document.getElementById('fail-backdrop').classList.add('open');
       } else if (act === 'order') {
         openModal('edit-stop', stop, 'm-amount');
       }
     });
 
-    async function completeDelivery(item, charge) {
+    let failTarget = null;
+    document.getElementById('fail-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fail]');
+      if (!btn || !failTarget) return;
+      const item = failTarget;
+      failTarget = null;
+      document.getElementById('fail-backdrop').classList.remove('open');
+      completeDelivery(item, null, btn.dataset.fail);
+    });
+
+    // charge: cobro al entregar; failReason: motivo si no se entregó (sin cobro ni registro en Cobros)
+    async function completeDelivery(item, charge, failReason = null) {
       const id = item.id;
       const stop = state.stops.find((s) => s.id === id) || { ...item };
       if (focusedPin?.stopId === id) clearFocusedPin();
@@ -4421,9 +4548,10 @@
       const rev = uid();
 
       stop.done = true;
-      stop.collected = charge.amount;
-      stop.payMethod = charge.payMethod;
-      stop.products = charge.products;
+      const outcome = charge
+        ? { collected: charge.amount, payMethod: charge.payMethod, products: charge.products, failReason: null }
+        : { collected: null, payMethod: null, failReason };
+      Object.assign(stop, outcome);
       stop.fixedPos = 'auto';
       stop.doneAt = now;
       stop.updatedAt = now;
@@ -4449,45 +4577,71 @@
         });
         state.routeMeta = nextMeta;
         metaPatch = { routeMeta: nextMeta };
+      } else if (failReason === 'canceled' && remaining.length && state.routeMeta) {
+        // Ya no se pasará por ahí: el recorrido entre las demás cambió
+        state.routeDirty = true;
+        metaPatch = { routeDirty: true };
       }
       renderRoute();
       renderMap();
 
       const writes = [
-        saveSale(stop, charge, now, now),
+        ...(charge ? [saveSale(stop, charge, now, now)] : []),
         ...etaWrites,
         makeUpdateWrite(pathStop(id), {
           done: true,
-          collected: charge.amount,
-          payMethod: charge.payMethod,
-          products: charge.products,
+          ...outcome,
           fixedPos: 'auto',
           doneAt: now,
           updatedAt: now
         }),
         makeUpdateWrite(pathConfig(), {
           ...metaPatch,
-          ...learnProducts(charge.products),
+          ...(charge ? learnProducts(charge.products) : {}),
           lastDeliveryAt: now,
           syncRev: rev,
           updatedAt: now
         })
       ];
+      if (!charge) {
+        await sendOrQueueWrites(writes, '🚫 Marcada como no entregada');
+        return;
+      }
       await sendOrQueueWrites(writes, charge.payMethod === 'none' ? '✅ Entregado sin cobro' : `✅ Cobrado ${formatMoney(charge.amount)}`);
     }
 
-    document.getElementById('done-list').addEventListener('click', async (e) => {
+    async function handleFinishedStopClick(e) {
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const id = btn.dataset.id;
       const stop = state.stops.find((s) => s.id === id);
       if (!stop) return;
+      if (btn.dataset.act === 'del') {
+        if (!confirm(`¿Quitar a "${stripAmount(stop.label) || stop.address}" de la ruta?`)) return;
+        const ts = Date.now();
+        state.stops = state.stops.filter((s) => s.id !== id);
+        markLocalDelete(pathStop(id), ts);
+        markLocalEdit(pathConfig(), ts);
+        renderRoute();
+        await sendOrQueueWrites([
+          makeDeleteWrite(pathStop(id)),
+          makeUpdateWrite(pathConfig(), { syncRev: uid(), updatedAt: ts })
+        ], '🗑️ Parada eliminada');
+        return;
+      }
       if (btn.dataset.act === 'edit-charge') { openDeliver('edit', stop); return; }
       if (stop.collected > 0 && !confirm(`¿Regresar a pendientes? Se quitará el cobro de ${formatMoney(stop.collected)}.`)) return;
 
       const now = Date.now();
       const rev = uid();
 
+      const wasFailed = Boolean(stop.failReason);
+      if (wasFailed) {
+        // Se reintenta al final; al optimizar tomará su mejor lugar
+        const pend = state.stops.filter((s) => !s.done);
+        stop.order = pend.length ? Math.max(...pend.map((s) => s.order ?? 0)) + 1 : 0;
+      }
+      stop.failReason = null;
       state.sales = state.sales.filter((x) => x.id !== id);
       markLocalDelete(pathSale(id), now);
       stop.collected = null;
@@ -4495,6 +4649,7 @@
       stop.done = false;
       stop.doneAt = null;
       stop.updatedAt = now;
+      state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       if (state.routeMeta) state.routeDirty = true;
       markLocalEdit(pathStop(id), now);
       markLocalEdit(pathConfig(), now);
@@ -4507,6 +4662,8 @@
           doneAt: null,
           collected: null,
           payMethod: null,
+          failReason: null,
+          order: stop.order ?? 0,
           updatedAt: now
         }),
         makeUpdateWrite(pathConfig(), {
@@ -4518,19 +4675,20 @@
       ];
       writes.push(makeDeleteWrite(pathSale(id)));
       await sendOrQueueWrites(writes, '↩️ Parada devuelta a pendientes');
-    });
+    }
+    document.getElementById('done-list').addEventListener('click', handleFinishedStopClick);
+    document.getElementById('failed-list').addEventListener('click', handleFinishedStopClick);
 
     document.getElementById('btn-clear-done').addEventListener('click', async () => {
-      const done = state.stops.filter((s) => s.done);
+      // Se quitan entregadas y canceladas; las que no estaban se quedan para reintentar
+      const done = state.stops.filter((s) => s.done && (!s.failReason || s.failReason === 'canceled'));
       if (!done.length) return;
-      const by = moneyByMethod(done, (s) => s.collected, (s) => s.payMethod);
+      const delivered = done.filter((s) => !s.failReason).length;
       const left = state.stops.length - done.length;
       if (!confirm([
-        `Cerrar ruta: ${done.length} entrega(s)`,
-        `Cobrado: ${formatMoney(sumMoney(done, (s) => s.collected))}`,
-        `Efectivo ${formatMoney(by.cash)} · Transferencia ${formatMoney(by.transfer)} · Tarjeta ${formatMoney(by.card)}`,
-        left ? `Quedan ${left} pendiente(s), que seguirán en la ruta.` : '',
-        'Las entregadas se quitan de la lista; los cobros quedan guardados en Cobros.'
+        `¿Cerrar ruta? ${delivered} entregada(s)` + (done.length > delivered ? ` y ${done.length - delivered} cancelada(s)` : '') + ' se quitarán de la lista.',
+        left ? `${left} parada(s) sin entregar seguirán en la ruta.` : '',
+        'El resumen queda guardado en la pestaña Cobros.'
       ].filter(Boolean).join('\n\n'))) return;
 
       const now = Date.now();
@@ -5035,7 +5193,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.6',
+        version: '3.7',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
