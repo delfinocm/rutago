@@ -54,6 +54,14 @@
       display: flex; flex-direction: column;
     }
 
+    /* iPhone con iOS 26, app instalada: si la página es más corta que la pantalla, iOS deja una
+       franja vacía bajo la barra inferior. Con el alto completo, la barra llega hasta abajo. */
+    @supports (-webkit-touch-callout: none) {
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        html, body { min-height: 100vh; }
+      }
+    }
+
     /* BOOT & AUTH SCREENS */
     .boot-screen {
       position: fixed; inset: 0; z-index: 300;
@@ -959,7 +967,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.8 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.8.2 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -2251,6 +2259,9 @@
           setSyncStatus('online', `Actualizado ${formatClock(Date.now())}`);
         } else if (!lastKnownSyncRev && cfgData) {
           await pullAllFromServerRest(cfgData);
+          refreshGlobalSyncBadge();
+        } else if (document.getElementById('sync-badge').classList.contains('offline')) {
+          refreshGlobalSyncBadge();
         }
       } catch (e) {
         // Silencioso en polling de respaldo
@@ -2284,6 +2295,14 @@
       return await sendOrQueueWrites(writes, successToast);
     }
 
+    function describeSyncError(err) {
+      if (err?.status === 403) return 'El servidor rechazó el acceso por permisos (403).';
+      if (err?.status) return `El servidor respondió con un error (${err.status}). Intenta en unos minutos.`;
+      if (/sesión/i.test(err?.message || '')) return 'Tu sesión no respondió. Cierra la app por completo y vuelve a abrirla.';
+      if (err?.name === 'AbortError') return 'El servidor tardó demasiado. Tu trabajo está guardado en este teléfono.';
+      return 'No se pudo conectar. Tu trabajo está guardado en este teléfono.';
+    }
+
     async function forceCloudSync(showFeedback = true) {
       if (!currentUser || forceSyncBusy) return;
       if (!navigator.onLine) {
@@ -2293,6 +2312,7 @@
       }
 
       forceSyncBusy = true;
+      let syncProblem = '';
       lastWakeSyncMs = Date.now();
       setSyncStatus('syncing', 'Descargando versión directa del servidor...');
       const syncBtn = document.getElementById('btn-force-sync');
@@ -2301,7 +2321,14 @@
       try {
         enableNetwork(db).catch(() => {});
         const flushed = await flushOutboxIfNeeded();
-        await pullAllFromServerRest();
+        try {
+          await pullAllFromServerRest();
+        } catch (firstErr) {
+          // En iPhone la primera conexión tras reabrir la app puede fallar: intentar una vez más
+          if (firstErr?.status) throw firstErr;
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          await pullAllFromServerRest();
+        }
 
         if (state.settings.apiKey && !(window.google && google.maps)) {
           loadGoogleMaps();
@@ -2320,10 +2347,11 @@
         }
       } catch (err) {
         console.error('Force REST sync error:', err);
-        refreshGlobalSyncBadge();
-        if (showFeedback) toast('⚠️ No se pudo conectar con el servidor (revisa tu señal).');
+        syncProblem = describeSyncError(err);
+        if (showFeedback) toast(`⚠️ ${syncProblem}`);
       } finally {
         forceSyncBusy = false;
+        if (syncProblem) setSyncStatus('offline', syncProblem);
         if (syncBtn) syncBtn.disabled = false;
       }
     }
@@ -5575,7 +5603,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.8',
+        version: '3.8.2',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
