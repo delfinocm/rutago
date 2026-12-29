@@ -991,7 +991,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.4 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.5 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -6216,7 +6216,7 @@
 
       if (cact === 'add') {
         const pending = state.stops.filter((s) => !s.done);
-        const maxOrder = pending.length ? Math.max(...pending.map((s) => s.order ?? 0)) + 1 : 0;
+        const minOrder = pending.length ? Math.min(...pending.map((s) => s.order ?? 0)) - 1 : 0;
         const now = Date.now();
         const rev = uid();
         const newStopId = uid();
@@ -6235,7 +6235,7 @@
           lng: Number(c.lng),
           fixedPos: 'auto',
           done: false,
-          order: maxOrder,
+          order: minOrder,
           createdAt: now,
           updatedAt: now
         };
@@ -6257,7 +6257,8 @@
             updatedAt: now
           })
         ];
-        await sendOrQueueWrites(writes, `➕ ${extractFirstName(c.label)} agregada ${state.routes.length ? `a "${routeTitle(currentRoute())}"` : 'a la ruta'}`);
+        const place = pendingStops().findIndex((s) => s.id === newStopId) + 1;
+        await sendOrQueueWrites(writes, `➕ ${extractFirstName(c.label)} agregada ${state.routes.length ? `a "${routeTitle(currentRoute())}"` : 'a la ruta'}, lugar ${place}`);
       } else if (cact === 'locate') {
         focusMapOnPin({
           lat: c.lat,
@@ -6327,7 +6328,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.4',
+        version: '3.9.5',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
