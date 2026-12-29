@@ -264,7 +264,33 @@
     .btn-block { width: 100%; }
 
     .action-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-    .dirty-banner { display: none; margin-top: 8px; }
+    .dirty-banner { display: none; margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); color: #78350f; font-size: 13px; line-height: 1.4; }
+    .calc-row { display: flex; gap: 8px; }
+    .calc-row .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding-left: 6px; padding-right: 6px; font-size: 14.5px; }
+    .route-tip { display: none; position: relative; margin-bottom: 12px; padding: 12px 40px 12px 14px; border-radius: var(--radius); background: #ecfdf5; border: 1px solid #99f6e4; font-size: 14px; line-height: 1.45; word-break: break-word; }
+    .route-tip.show { display: block; }
+    .tip-close { position: absolute; top: 2px; right: 2px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 15px; }
+    .tip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .win-line { font-size: 13px; font-weight: 700; margin-top: 5px; color: var(--purple); }
+    .win-line.late { color: var(--danger); }
+    .stop-meta span.wait { background: var(--purple-soft); color: var(--purple); }
+    .notice-chip, .notice-update { display: block; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; line-height: 1.35; }
+    .notice-chip { background: #dcfce7; color: #166534; }
+    .notice-update { background: var(--accent-soft); color: #78350f; min-height: 38px; }
+    .alt-row { display: flex; gap: 8px; }
+    .alt-row .fail-btn { flex: 1 1 0; min-width: 0; }
+    .alt-row .fail-btn.later { color: var(--primary-dark); }
+    .win-row { display: flex; align-items: center; gap: 7px; }
+    .win-row input { flex: 1 1 0; width: 100%; min-width: 0; min-height: 46px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+    .plan-summary { font-size: 14.5px; line-height: 1.5; margin-bottom: 10px; }
+    .plan-list { margin-bottom: 14px; max-height: 38vh; overflow-y: auto; }
+    .plan-row { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .plan-row.moved { background: var(--primary-soft); }
+    .plan-num { width: 22px; text-align: center; font-weight: 800; }
+    .plan-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .plan-late { color: var(--danger); font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .plan-moved { font-size: 12px; font-weight: 700; color: var(--primary-dark); white-space: nowrap; }
+    .plan-time { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
     .dirty-banner.show { display: block; }
 
     /* ROUTE SUMMARY STRIP */
@@ -776,6 +802,7 @@
 
     <div class="container">
       <!-- PANEL RÁPIDO DE SALIDA -->
+      <div class="route-tip" id="route-tip" role="status"></div>
       <button type="button" class="route-switch" id="btn-routes" aria-haspopup="dialog">
         <span id="route-switch-text"></span><span aria-hidden="true">▾</span>
       </button>
@@ -806,13 +833,12 @@
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary btn-block" id="btn-optimize">✨ Optimizar ruta</button>
-
-        <div class="dirty-banner" id="dirty-banner">
-          <button type="button" class="btn btn-amber btn-block btn-sm" id="btn-recalc-order">
-            🔄 Recalcular tiempos en este orden manual
-          </button>
+        <div class="calc-row" id="calc-row">
+          <button type="button" class="btn btn-soft" id="btn-recalc-order">🕐 Actualizar horas</button>
+          <button type="button" class="btn btn-primary" id="btn-optimize">✨ Optimizar ruta</button>
         </div>
+
+        <div class="dirty-banner" id="dirty-banner" role="status"></div>
       </div>
 
       <!-- RESUMEN DE RUTA -->
@@ -967,7 +993,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.8.3 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.0 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1021,10 +1047,20 @@
         </div>
       </div>
 
+      <div class="field" id="m-win-wrap">
+        <label>Horario en que puede recibir (opcional)</label>
+        <div class="win-row">
+          <span>De</span><input type="time" id="m-win-from" aria-label="Desde las" />
+          <span>a</span><input type="time" id="m-win-to" aria-label="Hasta las" />
+          <button type="button" class="mini-icon-btn" id="m-win-clear" aria-label="Quitar horario">✕</button>
+        </div>
+        <div class="help-text">Puedes llenar solo uno: “de 5:00” es después de las 5; “a 2:00” es antes de las 2.</div>
+      </div>
+
       <div class="field" id="m-pos-wrap">
         <label for="m-fixed-pos">Posición en la ruta</label>
         <select id="m-fixed-pos">
-          <option value="auto">Automático (Google optimiza el orden)</option>
+          <option value="auto">Automático (el mejor lugar)</option>
           <option value="first">📌 1.ª parada fija</option>
           <option value="second">📌 2.ª parada fija</option>
           <option value="third">📌 3.ª parada fija</option>
@@ -1077,6 +1113,23 @@
         <a class="btn btn-nav choice-btn" id="next-go" target="_blank" rel="noopener"></a>
         <button type="button" class="btn btn-wa" id="next-wa">💬 Avisar que voy en camino</button>
         <button type="button" class="btn btn-outline" data-close>Ver la ruta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VISTA PREVIA DEL NUEVO ORDEN ==================== -->
+  <div class="modal-backdrop" id="plan-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+      <div class="modal-header">
+        <h2 id="plan-title">¿Reacomodo la ruta?</h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar sin cambios">✕</button>
+      </div>
+      <div class="plan-summary" id="plan-summary"></div>
+      <div class="plan-list" id="plan-list"></div>
+      <div class="pay-grid">
+        <button type="button" class="btn btn-primary" data-plan="apply">✅ Usar este orden</button>
+        <button type="button" class="btn btn-soft" data-plan="keep">🕐 Dejar mi orden y actualizar horas</button>
+        <button type="button" class="btn btn-outline" id="plan-full" data-plan="full">🔀 Probar moviendo todas</button>
       </div>
     </div>
   </div>
@@ -1277,6 +1330,8 @@
 
     const DEFAULT_WA_NOW = '¡Hola {nombre}! Ya voy en camino con tu pedido de Farmasi, llego en aprox. {eta} (alrededor de las {hora}) 🚗✨';
     const DEFAULT_WA_SCHED = '¡Hola {nombre}! Te aviso que pasaré con tu pedido de Farmasi aprox. a las {hora} 🚗✨';
+    const WA_LATER = '¡Hola {nombre}! Una disculpa, voy con un poco de retraso. Llego aprox. a las {hora} 🙏';
+    const WA_SOONER = '¡Hola {nombre}! Te aviso que llegaré un poco antes, aprox. a las {hora} 🚗';
 
     const FAIL_LABELS = { absent: '🚪 No estaba o no salió', canceled: '❌ Canceló', other: '📝 No entregado' };
 
@@ -3478,11 +3533,12 @@
       }, 15000);
 
       let res = await doFetch(buildBody(true, Boolean(departureTimeIso)));
-      if (!res.ok) {
+      if (!res.ok && res.status !== 429) {
         res = await doFetch(buildBody(false, false));
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (res.status === 429) throw new Error('🚫 Se alcanzó el tope de cálculos de ruta de hoy. Tu orden y tus horas siguen aquí.');
         throw new Error(err?.error?.message || 'Error al calcular ruta en Google Routes API.');
       }
       const data = await res.json();
@@ -3551,6 +3607,7 @@
       let cursorMs = anchorMs || routeMetaObj.startTimeMs;
       let totalDriveSec = 0;
       let totalDistMeters = 0;
+      let totalWaitSec = 0;
 
       const updatedStops = pendingStops.map((stop, idx) => {
         if (stop.legSec === undefined || stop.legSec === null) return { ...stop };
@@ -3558,7 +3615,11 @@
         totalDriveSec += stop.legSec;
         totalDistMeters += stop.legMeters || 0;
         cursorMs += stop.legSec * 1000;
-        return { ...stop, etaTimestamp: cursorMs };
+        const opens = clockOnDay(stop.winFrom, routeMetaObj.startTimeMs);
+        const waitSec = opens > cursorMs ? Math.round((opens - cursorMs) / 1000) : 0;
+        cursorMs = Math.max(cursorMs, opens);
+        totalWaitSec += waitSec;
+        return { ...stop, etaTimestamp: cursorMs, waitSec };
       });
 
       let returnEndMs = cursorMs + serviceSec * 1000;
@@ -3572,6 +3633,7 @@
         ...routeMetaObj,
         totalDriveSec,
         totalServiceSec: pendingStops.length * serviceSec,
+        totalWaitSec,
         endTimeMs: returnEndMs,
         ...(anchorMs ? { totalDistMeters } : {})
       };
@@ -3596,7 +3658,7 @@
 
       state.stops = state.stops.map((s) => {
         const u = byId.get(s.id);
-        return u ? { ...s, etaTimestamp: u.etaTimestamp, updatedAt: now } : s;
+        return u ? { ...s, etaTimestamp: u.etaTimestamp, waitSec: u.waitSec || 0, updatedAt: now } : s;
       });
       state.routeMeta = nextMeta;
       renderRoute();
@@ -3604,7 +3666,7 @@
       const writes = [];
       updatedStops.forEach((s) => {
         markLocalEdit(pathStop(s.id), now);
-        writes.push(makeUpdateWrite(pathStop(s.id), { etaTimestamp: s.etaTimestamp, updatedAt: now }));
+        writes.push(makeUpdateWrite(pathStop(s.id), { etaTimestamp: s.etaTimestamp, waitSec: s.waitSec || 0, updatedAt: now }));
       });
       markLocalEdit(pathConfig(), now);
       writes.push(makeUpdateWrite(pathConfig(), {
@@ -3616,8 +3678,653 @@
       await sendOrQueueWrites(writes);
     }
 
-    async function runRouteCalculation({ useGps = false, keepManualOrder = false } = {}) {
-      const pending = state.stops.filter((s) => !s.done);
+    const ROUTE_FIELDS = 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.duration,routes.legs.distanceMeters,routes.optimizedIntermediateWaypointIndex';
+
+    // Orden más corto según Google (sin horarios ni paradas protegidas); respeta las posiciones fijas
+    async function googleOrder(pending, originPoint, homePoint, returnHome, dep) {
+      let orderedPending = [...pending];
+      let finalRoute = null;
+      const fullMask = ROUTE_FIELDS;
+      const byPos = (p) => orderedPending.find((s) => s.fixedPos === p);
+      const first = byPos('first');
+      const second = byPos('second');
+      const third = byPos('third');
+      const penultimate = byPos('penultimate');
+      const last = byPos('last');
+
+      const startFixed = [first, second, third].filter(Boolean);
+      const endFixed = (penultimate && last)
+        ? [penultimate, last]
+        : (last ? [last] : []);
+      const onlyPenultimate = Boolean(penultimate && !last);
+
+      const fixedIds = new Set([...startFixed, ...endFixed, ...(onlyPenultimate ? [penultimate] : [])].map((s) => s.id));
+      const middleFree = orderedPending.filter((s) => !fixedIds.has(s.id));
+
+      if (startFixed.length === 0 && endFixed.length === 0 && !onlyPenultimate) {
+        if (returnHome) {
+          const r = await callRoutesApi({
+            origin: originPoint,
+            destination: homePoint,
+            intermediates: middleFree,
+            optimize: middleFree.length > 1,
+            departureTimeIso: dep.departureTimeIso,
+            fieldMask: fullMask
+          });
+          const idxOrder = r.optimizedIntermediateWaypointIndex;
+          if (Array.isArray(idxOrder) && idxOrder.length === middleFree.length) {
+            orderedPending = idxOrder.map((i) => middleFree[i]);
+          }
+          finalRoute = r;
+        } else if (middleFree.length === 1) {
+          finalRoute = await callRoutesApi({
+            origin: originPoint,
+            destination: middleFree[0],
+            intermediates: [],
+            optimize: false,
+            departureTimeIso: dep.departureTimeIso,
+            fieldMask: fullMask
+          });
+          orderedPending = middleFree;
+        } else {
+          let farthestIdx = 0;
+          let maxDist = -1;
+          middleFree.forEach((s, i) => {
+            const d = haversineKm(originPoint, s);
+            if (d > maxDist) { maxDist = d; farthestIdx = i; }
+          });
+          const destStop = middleFree[farthestIdx];
+          const inter = middleFree.filter((_, i) => i !== farthestIdx);
+          const r = await callRoutesApi({
+            origin: originPoint,
+            destination: destStop,
+            intermediates: inter,
+            optimize: inter.length > 1,
+            departureTimeIso: dep.departureTimeIso,
+            fieldMask: fullMask
+          });
+          const idxOrder = r.optimizedIntermediateWaypointIndex;
+          const optInter = (Array.isArray(idxOrder) && idxOrder.length === inter.length)
+            ? idxOrder.map((i) => inter[i])
+            : inter;
+          orderedPending = [...optInter, destStop];
+          finalRoute = r;
+        }
+      } else {
+        let optMiddle = [...middleFree];
+        if (middleFree.length >= 2) {
+          // Si falta una fija previa (p. ej. solo la 2.ª), las libres empiezan desde el origen
+          const startIsContiguous = Boolean(startFixed.length) &&
+            startFixed.every((s, i) => s === [first, second, third][i]);
+          const step1Origin = startIsContiguous ? startFixed[startFixed.length - 1] : originPoint;
+          let step1Dest;
+          let step1Inter;
+          let trailingFree = null;
+
+          if (endFixed.length > 0) {
+            step1Dest = endFixed[0];
+            step1Inter = middleFree;
+          } else if (returnHome) {
+            step1Dest = homePoint;
+            step1Inter = middleFree;
+          } else {
+            let fIdx = 0;
+            let maxD = -1;
+            middleFree.forEach((s, i) => {
+              const d = haversineKm(step1Origin, s);
+              if (d > maxD) { maxD = d; fIdx = i; }
+            });
+            trailingFree = middleFree[fIdx];
+            step1Dest = trailingFree;
+            step1Inter = middleFree.filter((_, i) => i !== fIdx);
+          }
+
+          if (step1Inter.length >= 2) {
+            const rOpt = await callRoutesApi({
+              origin: step1Origin,
+              destination: step1Dest,
+              intermediates: step1Inter,
+              optimize: true,
+              departureTimeIso: dep.departureTimeIso,
+              fieldMask: 'routes.optimizedIntermediateWaypointIndex'
+            });
+            const idxOrder = rOpt.optimizedIntermediateWaypointIndex;
+            const reordered = (Array.isArray(idxOrder) && idxOrder.length === step1Inter.length)
+              ? idxOrder.map((i) => step1Inter[i])
+              : step1Inter;
+            optMiddle = trailingFree ? [...reordered, trailingFree] : reordered;
+          } else {
+            optMiddle = trailingFree ? [...step1Inter, trailingFree] : step1Inter;
+          }
+        }
+
+        // Colocar cada fija exactamente en su posición
+        const placed = [...optMiddle];
+        [first, second, third].forEach((fixedStop, i) => {
+          if (fixedStop) placed.splice(Math.min(i, placed.length), 0, fixedStop);
+        });
+        if (onlyPenultimate && optMiddle.length >= 1) {
+          placed.splice(placed.length - 1, 0, penultimate);
+        } else if (onlyPenultimate) {
+          placed.push(penultimate);
+        } else {
+          placed.push(...endFixed);
+        }
+        orderedPending = placed;
+      }
+      return { ordered: orderedPending, route: finalRoute };
+    }
+
+    /* ==================== RUTA EN MARCHA: HORARIOS, ORDEN PROTEGIDO Y AVISOS ==================== */
+    const PROTECT_NEXT = 2;            // paradas próximas que no se mueven al reacomodar
+    const LATE_NOTICE_MIN = 15;        // diferencia con lo avisado para sugerir otro mensaje
+    const sameDay = (a, b = Date.now()) => new Date(a).toDateString() === new Date(b).toDateString();
+    const stopName = (s) => stripAmount(s?.label) || 'Sin nombre';
+    const pendingStops = () => state.stops.filter((s) => !s.done);
+    const ptKey = (p) => (p ? `${Number(p.lat).toFixed(5)},${Number(p.lng).toFixed(5)}` : '');
+
+    function clockOnDay(hhmm, refMs) {
+      const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || '');
+      return m ? new Date(refMs).setHours(Number(m[1]), Number(m[2]), 0, 0) : 0;
+    }
+    function windowText(s) {
+      const f = (t) => formatClock(clockOnDay(t, Date.now()));
+      if (s.winFrom && s.winTo) return `De ${f(s.winFrom)} a ${f(s.winTo)}`;
+      if (s.winFrom) return `Después de las ${f(s.winFrom)}`;
+      return s.winTo ? `Antes de las ${f(s.winTo)}` : '';
+    }
+    function windowLateMin(s) {
+      if (!s.winTo || !s.etaTimestamp) return 0;
+      return Math.max(0, Math.round((s.etaTimestamp - clockOnDay(s.winTo, s.etaTimestamp)) / 60000));
+    }
+    const waBufferMs = () => Number(state.settings.waBufferMin ?? 5) * 60000;
+    // Minutos de diferencia entre lo que se le avisó y la hora actual (+ tarde, − antes)
+    function noticeDriftMin(s) {
+      if (!s.notifiedEta || !s.etaTimestamp) return 0;
+      return Math.round((s.etaTimestamp + waBufferMs() - s.notifiedEta) / 60000);
+    }
+
+    // ¿Ya van repartiendo? Entonces manda el GPS y se protege lo próximo
+    function routeInProgress() {
+      const meta = state.routeMeta;
+      if (state.stops.some((s) => s.done && s.doneAt && s.failReason !== 'canceled' && sameDay(s.doneAt))) return true;
+      return Boolean(meta && sameDay(meta.startTimeMs) &&
+        (meta.originMode !== 'home' || Date.now() - meta.startTimeMs > 10 * 60000));
+    }
+
+    // Punto y hora desde donde se cuentan las paradas pendientes
+    function routeStart() {
+      const last = getLastDeliveryInRoute();
+      if (last) return { point: { lat: Number(last.lat), lng: Number(last.lng) }, ms: last.doneAt, anchor: last.doneAt };
+      const meta = state.routeMeta;
+      const p = meta?.originPoint || state.settings.home;
+      return { point: p ? { lat: Number(p.lat), lng: Number(p.lng) } : null, ms: meta?.startTimeMs || Date.now(), anchor: 0 };
+    }
+
+    // Tiempo aproximado sin internet: línea recta ajustada con lo que Google midió hoy
+    let secPerKm = 150;
+    function learnSpeed(list, origin) {
+      let km = 0;
+      let sec = 0;
+      list.forEach((s, i) => {
+        km += haversineKm(i ? list[i - 1] : origin, s);
+        sec += Math.max(0, (s.legSec || 0) - 60);
+      });
+      if (km > 2 && sec) secPerKm = Math.min(300, Math.max(80, sec / km));
+    }
+    function estimateLeg(a, b) {
+      const km = a && b ? haversineKm(a, b) : 0;
+      return { sec: Math.round((km > 0.02 ? 60 : 0) + km * secPerKm), meters: Math.round(km * 1350) };
+    }
+
+    // Foto de los tramos antes de un cambio, para reestimar solo los que cambian
+    function legSnapshot() {
+      const list = pendingStops();
+      const start = routeStart();
+      return {
+        prev: new Map(list.map((s, i) => [s.id, ptKey(i ? list[i - 1] : start.point)])),
+        own: new Map(list.map((s) => [s.id, ptKey(s)])),
+        last: ptKey(list[list.length - 1])
+      };
+    }
+    const timingFields = (s) => ({
+      order: s.order,
+      legSec: s.legSec ?? null,
+      legMeters: s.legMeters ?? null,
+      etaTimestamp: s.etaTimestamp ?? null,
+      waitSec: s.waitSec || 0
+    });
+    const routePatch = () => (state.routeMeta ? { routeMeta: state.routeMeta, routeDirty: Boolean(state.routeDirty) } : {});
+
+    // Aplica un orden nuevo, recalcula horas en el teléfono y devuelve los cambios por guardar
+    function retimeWrites(snap, nextPending, now, skipId = null) {
+      const was = new Map(nextPending.map((s) => [s.id, timingFields(s)]));
+      nextPending.forEach((s, i) => { s.order = i; });
+      const others = state.stops.filter((s) => s.done);
+      const meta = state.routeMeta;
+      if (meta && nextPending.length) {
+        const start = routeStart();
+        let estimated = false;
+        nextPending.forEach((s, i) => {
+          const from = i ? nextPending[i - 1] : start.point;
+          if (s.legSec == null || snap.prev.get(s.id) !== ptKey(from) || snap.own.get(s.id) !== ptKey(s)) {
+            const leg = estimateLeg(from, s);
+            s.legSec = leg.sec;
+            s.legMeters = leg.meters;
+            estimated = true;
+          }
+        });
+        const nextMeta = { ...meta };
+        const last = nextPending[nextPending.length - 1];
+        if (meta.returnHome && state.settings.home && ptKey(last) !== snap.last) {
+          const back = estimateLeg(last, state.settings.home);
+          nextMeta.returnLegSec = back.sec;
+          nextMeta.returnLegMeters = back.meters;
+          estimated = true;
+        }
+        const timed = computeTimingsPayload(nextPending, nextMeta, state.planner.serviceMin, start.anchor);
+        timed.updatedStops.forEach((u, i) => Object.assign(nextPending[i], { etaTimestamp: u.etaTimestamp, waitSec: u.waitSec }));
+        state.routeMeta = timed.nextMeta;
+        if (estimated) state.routeDirty = true;
+      }
+      state.stops = [...nextPending, ...others];
+      // Solo se envía lo que cambió, para no pisar lo que mueva el otro teléfono
+      return nextPending.filter((s) => s.id !== skipId).flatMap((s) => {
+        const old = was.get(s.id);
+        const patch = Object.fromEntries(Object.entries(timingFields(s)).filter(([k, v]) => v !== old[k]));
+        if (!Object.keys(patch).length) return [];
+        s.updatedAt = now;
+        markLocalEdit(pathStop(s.id), now);
+        return [makeUpdateWrite(pathStop(s.id), { ...patch, updatedAt: now })];
+      });
+    }
+
+    /* ---------- Buscar el mejor orden en el teléfono ---------- */
+    const fixedIndex = (pos, n) => ({ first: 0, second: 1, third: 2, penultimate: n - 2, last: n - 1 })[pos];
+
+    // Paradas que no se mueven: las fijas siempre y, al reacomodar con cuidado, las próximas.
+    // A las avisadas las cuida planCost: pueden quedar igual o antes, nunca detrás de otra que iba después.
+    function lockedPositions(list, gentle) {
+      const locks = new Map();
+      const put = (i, id) => {
+        const n = list.length;
+        let at = Math.min(Math.max(i, 0), n - 1);
+        for (let d = 0; d < n; d++) {
+          const free = [at + d, at - d].find((k) => k >= 0 && k < n && !locks.has(k));
+          if (free !== undefined) { locks.set(free, id); return; }
+        }
+      };
+      list.forEach((s) => {
+        const i = fixedIndex(s.fixedPos, list.length);
+        if (i !== undefined) put(i, s.id);
+      });
+      if (!gentle) return locks;
+      const isLocked = (id) => [...locks.values()].includes(id);
+      if (routeInProgress()) {
+        list.slice(0, PROTECT_NEXT).forEach((s, i) => {
+          if (!isLocked(s.id) && !s.winFrom && !s.winTo) put(i, s.id);
+        });
+      }
+      return locks;
+    }
+
+    // leg(a, b): segundos entre índices; -1 es la salida y -2 el regreso a Casa
+    function planCost(seq, leg, p) {
+      let t = p.startMs;
+      let drive = 0;
+      let extra = 0;
+      let prev = -1;
+      for (let k = 0; k < seq.length; k++) {
+        const i = seq[k];
+        if (k) t += p.serviceMs;
+        const d = leg(prev, i) * 1000;
+        drive += d;
+        t += d;
+        const w = p.info[i];
+        if (w.from && t < w.from) t = w.from; // la espera alarga la ruta: solo gana si no hay otra entrega que hacer
+        if (w.to && t > w.to) extra += 600000 + (t - w.to) * 20;
+        if (w.promise && t > w.promise) extra += (t - w.promise) * 10;
+        prev = i;
+      }
+      t += p.serviceMs;
+      if (p.returnHome) {
+        const d = leg(prev, -2) * 1000;
+        drive += d;
+        t += d;
+      }
+      if (p.stability) {
+        let moved = 0;
+        for (let a = 0; a < seq.length; a++) for (let b = a + 1; b < seq.length; b++) {
+          if (seq[a] < seq[b]) continue;
+          moved++;
+          if (p.info[seq[b]].notified) extra += 1e9; // nadie se adelanta a una clienta ya avisada
+        }
+        extra += moved * p.stability;
+      }
+      return { total: t - p.startMs + drive * 0.5 + extra, endMs: t };
+    }
+    function planSetup(list, origin, startMs, gentle) {
+      const returnHome = Boolean(state.planner.returnHome && state.settings.home);
+      const info = list.map((s) => ({
+        from: clockOnDay(s.winFrom, startMs),
+        to: clockOnDay(s.winTo, startMs),
+        notified: gentle && Boolean(s.notifiedAt),
+        promise: gentle && s.notifiedEta ? s.notifiedEta - waBufferMs() + LATE_NOTICE_MIN * 60000 : 0
+      }));
+      const pts = [...list, state.settings.home, origin];
+      const at = (i) => pts[i === -1 ? list.length + 1 : (i === -2 ? list.length : i)];
+      const cache = new Map();
+      const leg = (a, b) => {
+        const k = (a + 2) * 100 + b + 2;
+        if (!cache.has(k)) cache.set(k, estimateLeg(at(a), at(b)).sec);
+        return cache.get(k);
+      };
+      return { leg, params: { startMs, serviceMs: (state.planner.serviceMin || 0) * 60000, info, returnHome, stability: gentle ? 30000 : 0 } };
+    }
+    function bestLocalOrder(list, origin, startMs, gentle) {
+      const n = list.length;
+      const { leg, params } = planSetup(list, origin, startMs, gentle);
+      const locks = lockedPositions(list, gentle);
+      const lockedIds = new Set(locks.values());
+      const slots = [...Array(n).keys()].filter((i) => !locks.has(i));
+      const free = [...Array(n).keys()].filter((i) => !lockedIds.has(list[i].id));
+      const idxOf = new Map(list.map((s, i) => [s.id, i]));
+      const base = Array(n);
+      locks.forEach((id, i) => { base[i] = idxOf.get(id); });
+      const full = (arr) => { arr.forEach((v, k) => { base[slots[k]] = v; }); return base; };
+      const cost = (arr) => planCost(full(arr), leg, params).total;
+
+      const improve = (arr) => {
+        let best = cost(arr);
+        for (let again = true; again;) {
+          again = false;
+          for (let i = 0; i < arr.length; i++) {
+            for (let j = 0; j < arr.length; j++) {
+              if (i === j) continue;
+              const tries = [];
+              const moved = [...arr];
+              moved.splice(j, 0, moved.splice(i, 1)[0]);
+              tries.push(moved);
+              if (i < j) {
+                tries.push([...arr.slice(0, i), ...arr.slice(i, j + 1).reverse(), ...arr.slice(j + 1)]);
+                const sw = [...arr];
+                [sw[i], sw[j]] = [sw[j], sw[i]];
+                tries.push(sw);
+              }
+              for (const t of tries) {
+                const c = cost(t);
+                if (c < best - 1) { best = c; arr = t; again = true; }
+              }
+            }
+          }
+        }
+        return { arr, best };
+      };
+      let seed = 7;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      let win = improve([...free]);
+      const until = performance.now() + 350;
+      for (let r = 0; r < 30 && free.length > 3 && performance.now() < until; r++) {
+        const start = [...win.arr];
+        for (let k = 0; k < 3; k++) {
+          const a = Math.floor(rnd() * start.length);
+          start.splice(Math.floor(rnd() * start.length), 0, start.splice(a, 1)[0]);
+        }
+        const t = improve(start);
+        if (t.best < win.best - 1) win = t;
+      }
+      return [...full(win.arr)].map((i) => list[i]);
+    }
+    // Costo de un orden con los tramos medidos por Google
+    function measuredCost(list, legs, origin, startMs, gentle) {
+      const { params } = planSetup(list, origin, startMs, gentle);
+      const secs = legs.map((l) => parseDurationSec(l?.duration));
+      return planCost(list.map((_, i) => i), (a, b) => (b === -2 ? secs[list.length] : secs[b]) || 0, { ...params, stability: 0 });
+    }
+
+    // Mejor hueco para una parada sin mover a las demás
+    function bestSlot(stop, list, minSlot = 0) {
+      const start = routeStart();
+      const n = list.length + 1;
+      const wanted = fixedIndex(stop.fixedPos, n);
+      const okFixed = (arr) => arr.every((s) => {
+        const before = fixedIndex(s.fixedPos, list.length);
+        return s === stop || before === undefined || list[before] !== s || arr[fixedIndex(s.fixedPos, n)] === s;
+      });
+      const first = list[0] ? estimateLeg(start.point, list[0]).sec * 1000 : 0;
+      const startMs = Math.max(start.ms, routeInProgress() ? Date.now() - first : 0);
+      const priced = (arr) => {
+        const { leg, params } = planSetup(arr, start.point, startMs, true);
+        return planCost(arr.map((_, i) => i), leg, { ...params, stability: 0 });
+      };
+      let best = null;
+      for (let i = Math.min(minSlot, list.length); i <= list.length; i++) {
+        const arr = [...list.slice(0, i), stop, ...list.slice(i)];
+        if (!okFixed(arr)) continue;
+        const c = priced(arr);
+        if (!best || c.total < best.total) best = { ...c, slot: i };
+      }
+      const slot = wanted !== undefined ? Math.min(Math.max(wanted, 0), list.length) : (best ? best.slot : list.length);
+      const placed = [...list.slice(0, slot), stop, ...list.slice(slot)];
+      const extraMin = list.length ? Math.max(0, Math.round((priced(placed).endMs - priced(list).endMs) / 60000)) : 0;
+      return { placed, slot, extraMin };
+    }
+    function slotText(placed, slot) {
+      const a = placed[slot - 1];
+      const b = placed[slot + 1];
+      if (a && b) return `entre <b>${escapeHtml(stopName(a))}</b> y <b>${escapeHtml(stopName(b))}</b>`;
+      if (a) return `al final, después de <b>${escapeHtml(stopName(a))}</b>`;
+      return b ? `primero, antes de <b>${escapeHtml(stopName(b))}</b>` : 'como única parada';
+    }
+
+    /* ---------- Avisos en pantalla ---------- */
+    let routeTip = null; // { routeId, html, buttons: [[acción, texto, id]] }
+    let undoOrder = null;
+    function setTip(html, buttons = []) {
+      routeTip = html ? { routeId: currentRoute().id, html, buttons } : null;
+      renderTip();
+    }
+    function renderTip() {
+      const box = document.getElementById('route-tip');
+      const tip = routeTip && routeTip.routeId === currentRoute().id ? routeTip : null;
+      box.classList.toggle('show', Boolean(tip));
+      box.innerHTML = tip ? `
+        <button type="button" class="tip-close" data-tip="close" aria-label="Cerrar aviso">✕</button>
+        <div>${tip.html}</div>
+        ${tip.buttons.length ? `<div class="tip-actions">${tip.buttons.map(([act, text, id]) =>
+          `<button type="button" class="btn btn-outline btn-sm" data-tip="${act}" data-id="${id || ''}">${text}</button>`).join('')}</div>` : ''}` : '';
+    }
+    // Horas aproximadas o ya rebasadas
+    function renderRouteNote() {
+      const pending = pendingStops();
+      const box = document.getElementById('dirty-banner');
+      const first = pending[0];
+      const lateMin = first?.etaTimestamp && routeInProgress()
+        ? Math.round((Date.now() - first.etaTimestamp) / 60000) : 0;
+      let text = '';
+      if (pending.length && state.routeDirty) text = '⚠️ La ruta cambió: las horas son aproximadas. Toca <b>Actualizar horas</b> para confirmarlas.';
+      else if (lateMin >= 10) text = `⏰ Las horas ya se atrasaron unos ${lateMin} min. Toca <b>Actualizar horas</b>.`;
+      box.innerHTML = text;
+      box.classList.toggle('show', Boolean(text));
+    }
+    setInterval(() => { if (document.visibilityState === 'visible') renderRouteNote(); }, 60000);
+
+    // Tras quitar una parada: el orden se queda; solo se sugiere mover si de verdad conviene
+    function tipAfterRemoval(text) {
+      const list = pendingStops();
+      if (!state.routeMeta || !list.length) return;
+      let saved = 0;
+      if (list.length > 2) {
+        const start = routeStart();
+        const better = bestLocalOrder(list, start.point, start.ms, true);
+        const at = (l) => {
+          const { leg, params } = planSetup(l, start.point, start.ms, true);
+          return planCost(l.map((_, i) => i), leg, { ...params, stability: 0 });
+        };
+        const now = at(list);
+        const then = at(better);
+        if (now.total - then.total >= 600000) saved = Math.max(1, Math.round((now.endMs - then.endMs) / 60000));
+      }
+      setTip(`${text} Las demás siguen en el mismo orden.${saved ? ` Si reacomodas, podrías ahorrar unos <b>${saved} min</b>.` : ''}`,
+        saved ? [['rearrange', '✨ Ver cómo quedaría']] : []);
+    }
+
+    /* ---------- Actualizar horas sin mover el orden ---------- */
+    let calcBusy = false;
+    let gpsWorks = false;
+    let autoTimer = null;
+    let lastAutoMs = 0;
+    const routeSignature = () => `${currentRoute().id}|${state.planner.returnHome}|` +
+      pendingStops().map((s) => [s.id, ptKey(s), s.winFrom || '', s.winTo || ''].join()).join('|');
+
+    async function readGps() {
+      const p = await getCurrentPositionPromise();
+      gpsWorks = true;
+      return p;
+    }
+    // Guarda en la ruta actual un orden ya medido por Google
+    async function commitCalc(calc, signature, successToast) {
+      if (routeSignature() !== signature) throw new Error('La ruta cambió mientras calculaba. Inténtalo otra vez.');
+      const { ordered, route, origin, originMode, dep, returnHome } = calc;
+      const legs = route.legs || [];
+      const byId = new Map(pendingStops().map((s) => [s.id, s]));
+      const list = ordered.map((s) => byId.get(s.id));
+      list.forEach((s, i) => {
+        s.legSec = parseDurationSec(legs[i]?.duration);
+        s.legMeters = legs[i]?.distanceMeters || 0;
+        s.order = i;
+      });
+      learnSpeed(list, origin);
+      const back = returnHome ? legs[list.length] : null;
+      const { updatedStops, nextMeta } = computeTimingsPayload(list, {
+        startTimeMs: dep.startTimeMs,
+        isScheduled: dep.isScheduled,
+        originMode,
+        calculatedAt: Date.now(),
+        originPoint: { lat: Number(origin.lat), lng: Number(origin.lng) },
+        totalDistMeters: route.distanceMeters || 0,
+        encodedPolyline: route.polyline?.encodedPolyline || '',
+        returnHome,
+        returnLegSec: back ? parseDurationSec(back.duration) : 0,
+        returnLegMeters: back ? (back.distanceMeters || 0) : 0
+      }, state.planner.serviceMin);
+      const now = Date.now();
+      list.forEach((s, i) => Object.assign(s, { etaTimestamp: updatedStops[i].etaTimestamp, waitSec: updatedStops[i].waitSec, updatedAt: now }));
+      state.stops = [...list, ...state.stops.filter((s) => s.done)];
+      state.routeMeta = nextMeta;
+      state.routeDirty = false;
+      renderRoute();
+      renderMap();
+      const writes = list.map((s) => {
+        markLocalEdit(pathStop(s.id), now);
+        return makeUpdateWrite(pathStop(s.id), { ...timingFields(s), updatedAt: now });
+      });
+      markLocalEdit(pathConfig(), now);
+      writes.push(makeUpdateWrite(pathConfig(), { planner: state.planner, ...routePatch(), syncRev: uid(), updatedAt: now }));
+      await sendOrQueueWrites(writes, successToast);
+    }
+    async function measureOrder(ordered, origin, dep, returnHome) {
+      const home = state.settings.home;
+      return callRoutesApi({
+        origin,
+        destination: returnHome ? { lat: Number(home.lat), lng: Number(home.lng) } : ordered[ordered.length - 1],
+        intermediates: returnHome ? ordered : ordered.slice(0, -1),
+        departureTimeIso: dep.departureTimeIso,
+        fieldMask: ROUTE_FIELDS
+      });
+    }
+    function setCalcBusy(on) {
+      calcBusy = on;
+      document.getElementById('btn-optimize').disabled = on;
+      document.getElementById('btn-recalc-order').disabled = on;
+    }
+
+    // Desde el GPS; si no responde, desde la última entrega. Antes de salir respeta la hora programada.
+    async function timesOrigin(silent) {
+      const home = state.settings.home ? { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) } : null;
+      const planned = state.planner.departureMode === 'scheduled' && new Date(state.planner.scheduledIso).getTime() > Date.now() + 60000;
+      if (planned && !routeInProgress() && home) return { origin: home, originMode: 'home', forceNow: false };
+      if (!silent || gpsWorks) {
+        try {
+          return { origin: await readGps(), originMode: 'gps', forceNow: true };
+        } catch (e) {
+          if (!silent) toast('📡 No pude leer tu GPS: calculo desde tu último punto conocido.');
+        }
+      }
+      const last = getLastDeliveryInRoute();
+      if (last) return { origin: { lat: Number(last.lat), lng: Number(last.lng) }, originMode: 'last', forceNow: true };
+      const meta = state.routeMeta;
+      if (meta?.originPoint && meta.originMode !== 'home' && sameDay(meta.startTimeMs)) {
+        return { origin: { ...meta.originPoint }, originMode: meta.originMode, forceNow: true };
+      }
+      if (home) return { origin: home, originMode: 'home', forceNow: true };
+      throw new Error('Activa el permiso de ubicación o guarda tu Casa en Ajustes.');
+    }
+
+    async function refreshTimes({ silent = false } = {}) {
+      if (calcBusy) return;
+      const pending = pendingStops();
+      if (!pending.length) {
+        if (!silent) toast('No hay paradas pendientes.');
+        return;
+      }
+      if (!navigator.onLine && !state.routeMeta) {
+        if (!silent) toast('📴 Sin señal: podrás calcular las horas al recuperar internet.');
+        return;
+      }
+      setCalcBusy(true);
+      try {
+        const signature = routeSignature();
+        if (!silent) toast('🕐 Actualizando horas...');
+        const { origin, originMode, forceNow } = await timesOrigin(silent);
+        if (!navigator.onLine) { await refreshTimesOffline(origin, originMode); return; }
+        const dep = resolveDepartureInfo(forceNow);
+        const returnHome = Boolean(state.planner.returnHome && state.settings.home);
+        const route = await measureOrder(pending, origin, dep, returnHome);
+        await commitCalc({ ordered: pending, route, origin, originMode, dep, returnHome }, signature,
+          silent ? '' : '✅ Horas actualizadas; el orden no cambió');
+      } catch (err) {
+        console.error(err);
+        if (!silent) toast(err.message || 'No se pudieron actualizar las horas.');
+      } finally {
+        setCalcBusy(false);
+      }
+    }
+    // Sin internet el GPS sigue sirviendo: se recorren las horas con los tramos ya conocidos
+    async function refreshTimesOffline(origin, originMode) {
+      const now = Date.now();
+      const snap = legSnapshot();
+      state.routeMeta = { ...state.routeMeta, originPoint: origin, originMode, startTimeMs: now, calculatedAt: now, isScheduled: false };
+      const writes = retimeWrites(snap, pendingStops(), now);
+      state.routeDirty = true;
+      markLocalEdit(pathConfig(), now);
+      writes.push(makeUpdateWrite(pathConfig(), { ...routePatch(), syncRev: uid(), updatedAt: now }));
+      renderRoute();
+      await sendOrQueueWrites(writes);
+      toast('📴 Sin señal: horas aproximadas desde donde estás.');
+    }
+    // Después de un cambio a media ruta, confirma las horas sin pedir nada
+    function scheduleAutoRefresh() {
+      clearTimeout(autoTimer);
+      if (!state.routeDirty || !routeInProgress()) return;
+      autoTimer = setTimeout(() => {
+        const busy = calcBusy || document.querySelector('#modal-backdrop.open, #plan-backdrop.open, #picker-backdrop.open');
+        if (busy || Date.now() - lastAutoMs < 30000) { scheduleAutoRefreshLater(); return; }
+        if (!state.routeDirty || !routeInProgress() || !navigator.onLine || document.visibilityState !== 'visible') return;
+        lastAutoMs = Date.now();
+        refreshTimes({ silent: true });
+      }, 3500);
+    }
+    function scheduleAutoRefreshLater() {
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(scheduleAutoRefresh, 15000);
+    }
+
+    /* ---------- Optimizar / reacomodar ---------- */
+    let planPreview = null;
+    async function rearrange({ useGps = false, full = false } = {}) {
+      if (calcBusy) return;
+      const pending = pendingStops();
       if (!pending.length) {
         toast('Agrega al menos una parada para optimizar.');
         return;
@@ -3626,272 +4333,196 @@
         toast('📴 Sin señal: tu orden actual sigue listo; podrás optimizar al recuperar internet.');
         return;
       }
-      if (!(state.settings.apiKey || '').trim()) {
-        toast('Primero guarda tu clave de Google Maps en Ajustes.');
-        return;
-      }
-
-      // "Recalcular" a media ruta parte de la última entrega (o del punto GPS usado), no de Casa
-      let resumePoint = null;
-      const meta = state.routeMeta;
-      if (keepManualOrder && meta && new Date(meta.startTimeMs).toDateString() === new Date().toDateString()) {
-        const lastDelivery = getLastDeliveryInRoute();
-        if (lastDelivery) {
-          resumePoint = { mode: 'last', lat: Number(lastDelivery.lat), lng: Number(lastDelivery.lng) };
-        } else if (meta.originMode !== 'home' && meta.originPoint) {
-          resumePoint = { mode: meta.originMode, lat: Number(meta.originPoint.lat), lng: Number(meta.originPoint.lng) };
-        }
-      }
-
-      if (!useGps && !resumePoint && !state.settings.home) {
+      if (!useGps && !state.settings.home) {
         toast('Guarda tu dirección de Casa en Ajustes (o usa Desde GPS).');
         return;
       }
-
       clearFocusedPin();
-      const routeAtStart = currentRoute().id;
-      const assertSameRoute = () => {
-        if (currentRoute().id !== routeAtStart) throw new Error('Cambiaste de ruta: vuelve a tocar Optimizar.');
-      };
-
-      const btnOpt = document.getElementById('btn-optimize');
-      const btnRec = document.getElementById('btn-recalc-order');
-      btnOpt.disabled = btnRec.disabled = true;
-
+      setCalcBusy(true);
       try {
-        let originPoint;
-        if (useGps) {
-          toast('Obteniendo ubicación GPS...');
-          originPoint = await getCurrentPositionPromise();
-          assertSameRoute();
-        } else if (resumePoint) {
-          originPoint = { lat: resumePoint.lat, lng: resumePoint.lng };
-        } else {
-          originPoint = { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) };
+        const signature = routeSignature();
+        const home = state.settings.home ? { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) } : null;
+        if (useGps) toast('Obteniendo ubicación GPS...');
+        const origin = useGps ? await readGps() : home;
+        const returnHome = Boolean(state.planner.returnHome && home);
+        const dep = resolveDepartureInfo(useGps);
+        const protects = pending.length > 1 && (routeInProgress() || pending.some((s) => s.notifiedAt));
+        const gentle = protects && !full;
+        const windows = pending.some((s) => s.winFrom || s.winTo);
+        const base = { origin, originMode: useGps ? 'gps' : 'home', dep, returnHome };
+        toast(gentle ? 'Buscando un mejor orden sin mover lo próximo...' : 'Optimizando ruta...');
+
+        let ordered;
+        let route = null;
+        if (gentle || windows) ordered = bestLocalOrder(pending, origin, dep.startTimeMs, gentle);
+        else ({ ordered, route } = await googleOrder(pending, origin, home || origin, returnHome, dep));
+
+        const changed = ordered.some((s, i) => s.id !== pending[i].id);
+        const [now, next] = await Promise.all([
+          protects ? measureOrder(pending, origin, dep, returnHome) : null,
+          route || (protects && !changed ? null : measureOrder(ordered, origin, dep, returnHome))
+        ]);
+        if (!protects) {
+          undoOrder = null;
+          await commitCalc({ ...base, ordered, route: next }, signature, '✅ Ruta optimizada y sincronizada');
+          setTip('');
+          return;
         }
-
-        const returnHome = Boolean(state.planner.returnHome && state.settings.home);
-        const homePoint = state.settings.home
-          ? { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) }
-          : originPoint;
-
-        const dep = resolveDepartureInfo(useGps || Boolean(resumePoint));
-        toast(keepManualOrder ? 'Recalculando tiempos en tu orden...' : 'Optimizando ruta...');
-
-        let orderedPending = pending.map((s) => ({ ...s }));
-        let finalRoute = null;
-        const fullMask = 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.duration,routes.legs.distanceMeters,routes.optimizedIntermediateWaypointIndex';
-
-        if (!keepManualOrder) {
-          const byPos = (p) => orderedPending.find((s) => s.fixedPos === p);
-          const first = byPos('first');
-          const second = byPos('second');
-          const third = byPos('third');
-          const penultimate = byPos('penultimate');
-          const last = byPos('last');
-
-          const startFixed = [first, second, third].filter(Boolean);
-          const endFixed = (penultimate && last)
-            ? [penultimate, last]
-            : (last ? [last] : []);
-          const onlyPenultimate = Boolean(penultimate && !last);
-
-          const fixedIds = new Set([...startFixed, ...endFixed, ...(onlyPenultimate ? [penultimate] : [])].map((s) => s.id));
-          const middleFree = orderedPending.filter((s) => !fixedIds.has(s.id));
-
-          if (startFixed.length === 0 && endFixed.length === 0 && !onlyPenultimate) {
-            if (returnHome) {
-              const r = await callRoutesApi({
-                origin: originPoint,
-                destination: homePoint,
-                intermediates: middleFree,
-                optimize: middleFree.length > 1,
-                departureTimeIso: dep.departureTimeIso,
-                fieldMask: fullMask
-              });
-              const idxOrder = r.optimizedIntermediateWaypointIndex;
-              if (Array.isArray(idxOrder) && idxOrder.length === middleFree.length) {
-                orderedPending = idxOrder.map((i) => middleFree[i]);
-              }
-              finalRoute = r;
-            } else if (middleFree.length === 1) {
-              finalRoute = await callRoutesApi({
-                origin: originPoint,
-                destination: middleFree[0],
-                intermediates: [],
-                optimize: false,
-                departureTimeIso: dep.departureTimeIso,
-                fieldMask: fullMask
-              });
-              orderedPending = middleFree;
-            } else {
-              let farthestIdx = 0;
-              let maxDist = -1;
-              middleFree.forEach((s, i) => {
-                const d = haversineKm(originPoint, s);
-                if (d > maxDist) { maxDist = d; farthestIdx = i; }
-              });
-              const destStop = middleFree[farthestIdx];
-              const inter = middleFree.filter((_, i) => i !== farthestIdx);
-              const r = await callRoutesApi({
-                origin: originPoint,
-                destination: destStop,
-                intermediates: inter,
-                optimize: inter.length > 1,
-                departureTimeIso: dep.departureTimeIso,
-                fieldMask: fullMask
-              });
-              const idxOrder = r.optimizedIntermediateWaypointIndex;
-              const optInter = (Array.isArray(idxOrder) && idxOrder.length === inter.length)
-                ? idxOrder.map((i) => inter[i])
-                : inter;
-              orderedPending = [...optInter, destStop];
-              finalRoute = r;
-            }
-          } else {
-            let optMiddle = [...middleFree];
-            if (middleFree.length >= 2) {
-              // Si falta una fija previa (p. ej. solo la 2.ª), las libres empiezan desde el origen
-              const startIsContiguous = Boolean(startFixed.length) &&
-                startFixed.every((s, i) => s === [first, second, third][i]);
-              const step1Origin = startIsContiguous ? startFixed[startFixed.length - 1] : originPoint;
-              let step1Dest;
-              let step1Inter;
-              let trailingFree = null;
-
-              if (endFixed.length > 0) {
-                step1Dest = endFixed[0];
-                step1Inter = middleFree;
-              } else if (returnHome) {
-                step1Dest = homePoint;
-                step1Inter = middleFree;
-              } else {
-                let fIdx = 0;
-                let maxD = -1;
-                middleFree.forEach((s, i) => {
-                  const d = haversineKm(step1Origin, s);
-                  if (d > maxD) { maxD = d; fIdx = i; }
-                });
-                trailingFree = middleFree[fIdx];
-                step1Dest = trailingFree;
-                step1Inter = middleFree.filter((_, i) => i !== fIdx);
-              }
-
-              if (step1Inter.length >= 2) {
-                const rOpt = await callRoutesApi({
-                  origin: step1Origin,
-                  destination: step1Dest,
-                  intermediates: step1Inter,
-                  optimize: true,
-                  departureTimeIso: dep.departureTimeIso,
-                  fieldMask: 'routes.optimizedIntermediateWaypointIndex'
-                });
-                const idxOrder = rOpt.optimizedIntermediateWaypointIndex;
-                const reordered = (Array.isArray(idxOrder) && idxOrder.length === step1Inter.length)
-                  ? idxOrder.map((i) => step1Inter[i])
-                  : step1Inter;
-                optMiddle = trailingFree ? [...reordered, trailingFree] : reordered;
-              } else {
-                optMiddle = trailingFree ? [...step1Inter, trailingFree] : step1Inter;
-              }
-            }
-
-            // Colocar cada fija exactamente en su posición
-            const placed = [...optMiddle];
-            [first, second, third].forEach((fixedStop, i) => {
-              if (fixedStop) placed.splice(Math.min(i, placed.length), 0, fixedStop);
-            });
-            if (onlyPenultimate && optMiddle.length >= 1) {
-              placed.splice(placed.length - 1, 0, penultimate);
-            } else if (onlyPenultimate) {
-              placed.push(penultimate);
-            } else {
-              placed.push(...endFixed);
-            }
-            orderedPending = placed;
-          }
+        const keep = { ...base, ordered: pending, route: now };
+        const before = measuredCost(pending, now.legs || [], origin, dep.startTimeMs, gentle);
+        const after = changed ? measuredCost(ordered, next.legs || [], origin, dep.startTimeMs, gentle) : before;
+        if (!changed || (gentle && before.total - after.total < 180000)) {
+          await commitCalc(keep, signature, '✅ Tu orden ya es bueno; actualicé las horas');
+          setTip('👍 Tu orden actual ya conviene. Solo actualicé las horas.',
+            gentle && pending.length > 2 ? [['full', '🔀 Probar moviendo todas']] : []);
+          return;
         }
-
-        if (!finalRoute) {
-          const dest = returnHome ? homePoint : orderedPending[orderedPending.length - 1];
-          const inter = returnHome ? orderedPending : orderedPending.slice(0, -1);
-          finalRoute = await callRoutesApi({
-            origin: originPoint,
-            destination: dest,
-            intermediates: inter,
-            optimize: false,
-            departureTimeIso: dep.departureTimeIso,
-            fieldMask: fullMask
-          });
-        }
-
-        const legs = finalRoute.legs || [];
-        orderedPending.forEach((stop, idx) => {
-          const leg = legs[idx] || {};
-          stop.legSec = parseDurationSec(leg.duration);
-          stop.legMeters = leg.distanceMeters || 0;
-          stop.order = idx;
-        });
-
-        const returnLeg = returnHome ? legs[orderedPending.length] : null;
-        const baseMeta = {
-          startTimeMs: dep.startTimeMs,
-          isScheduled: dep.isScheduled,
-          originMode: useGps ? 'gps' : (resumePoint ? resumePoint.mode : 'home'),
-          calculatedAt: Date.now(),
-          originPoint: { lat: Number(originPoint.lat), lng: Number(originPoint.lng) },
-          totalDistMeters: finalRoute.distanceMeters || 0,
-          encodedPolyline: finalRoute.polyline?.encodedPolyline || '',
-          returnHome,
-          returnLegSec: returnLeg ? parseDurationSec(returnLeg.duration) : 0,
-          returnLegMeters: returnLeg ? (returnLeg.distanceMeters || 0) : 0
-        };
-
-        assertSameRoute();
-        const { updatedStops, nextMeta } = computeTimingsPayload(orderedPending, baseMeta, state.planner.serviceMin);
-
-        const now = Date.now();
-        const rev = uid();
-        const doneStops = state.stops.filter((s) => s.done);
-        const updatedWithTs = updatedStops.map((s, idx) => ({ ...s, order: idx, updatedAt: now }));
-
-        state.stops = [...updatedWithTs, ...doneStops];
-        state.routeMeta = nextMeta;
-        state.routeDirty = false;
-        renderRoute();
-        renderMap();
-
-        const writes = [];
-        updatedWithTs.forEach((s) => {
-          markLocalEdit(pathStop(s.id), now);
-          writes.push(makeUpdateWrite(pathStop(s.id), {
-            order: s.order,
-            legSec: s.legSec,
-            legMeters: s.legMeters,
-            etaTimestamp: s.etaTimestamp,
-            updatedAt: now
-          }));
-        });
-        markLocalEdit(pathConfig(), now);
-        writes.push(makeUpdateWrite(pathConfig(), {
-          planner: state.planner,
-          routeMeta: nextMeta,
-          routeDirty: false,
-          syncRev: rev,
-          updatedAt: now
-        }));
-
-        await sendOrQueueWrites(
-          writes,
-          keepManualOrder ? '✅ Tiempos actualizados en tu orden' : '✅ Ruta optimizada y sincronizada'
-        );
+        if (routeSignature() !== signature) throw new Error('La ruta cambió mientras calculaba. Inténtalo otra vez.');
+        openPlanPreview({ keep, plan: { ...base, ordered, route: next }, before, after, gentle, useGps, signature });
       } catch (err) {
         console.error(err);
         toast(err.message || 'No se pudo calcular la ruta.');
       } finally {
-        btnOpt.disabled = btnRec.disabled = false;
+        setCalcBusy(false);
       }
     }
+
+    function openPlanPreview(p) {
+      planPreview = p;
+      const { plan, before, after, gentle } = p;
+      const saved = Math.round((before.endMs - after.endMs) / 60000);
+      const oldPos = new Map(p.keep.ordered.map((s, i) => [s.id, i]));
+      const locked = new Set(lockedPositions(p.keep.ordered, gentle).values());
+      const timesOf = (calc) => computeTimingsPayload(
+        calc.ordered.map((s, i) => ({ ...s, legSec: parseDurationSec(calc.route.legs?.[i]?.duration) })),
+        { startTimeMs: calc.dep.startTimeMs, returnHome: false }, state.planner.serviceMin
+      ).updatedStops;
+      const lateOf = (list) => list.filter((s) => windowLateMin(s) > 0).length;
+      const rows = timesOf(plan);
+      const lateBefore = lateOf(timesOf(p.keep));
+      const lateAfter = lateOf(rows);
+      document.getElementById('plan-summary').innerHTML = [
+        saved > 0 ? `Ahorras <b>${saved} min</b>. ` : (saved < 0 ? `Terminas <b>${-saved} min después</b>. ` : ''),
+        `Terminas ~<b>${formatClock(after.endMs)}</b> (con tu orden actual, ~${formatClock(before.endMs)}).`,
+        lateBefore > lateAfter ? `<br/>🕒 Cumples ${lateBefore - lateAfter} horario(s) que hoy no alcanzas.` : '',
+        lateAfter ? `<br/>⚠️ ${lateAfter} horario(s) no se alcanzan ni así.` : '',
+        gentle ? '<br/>🔒 Las próximas no se mueven y nadie se adelanta a las que ya avisaste (📣).' : '<br/>⚠️ Aquí también pueden moverse las clientas que ya avisaste.'
+      ].join('');
+      document.getElementById('plan-list').innerHTML = rows.map((s, i) => {
+        const was = oldPos.get(s.id);
+        const tag = locked.has(s.id) ? '🔒' : `${s.notifiedAt ? '📣 ' : ''}${was === i ? '' : `<span class="plan-moved">${i < was ? '↑' : '↓'} era ${was + 1}</span>`}`;
+        const late = windowLateMin(s);
+        return `<div class="plan-row${was !== i ? ' moved' : ''}"><span class="plan-num">${i + 1}</span>` +
+          `<span class="plan-name">${escapeHtml(stopName(s))}${late ? ` <span class="plan-late">⚠️ ${late} min tarde</span>` : ''}</span>` +
+          `${tag}<span class="plan-time">${formatClock(s.etaTimestamp)}</span></div>`;
+      }).join('');
+      document.getElementById('plan-full').style.display = gentle ? '' : 'none';
+      document.getElementById('toast').classList.remove('show');
+      document.getElementById('plan-backdrop').classList.add('open');
+    }
+    async function finishPlan(kind) {
+      const p = planPreview;
+      planPreview = null;
+      document.getElementById('plan-backdrop').classList.remove('open');
+      if (!p) return;
+      if (kind === 'full') { await rearrange({ useGps: p.useGps, full: true }); return; }
+      const apply = kind === 'apply';
+      const previous = { routeId: currentRoute().id, ids: p.keep.ordered.map((s) => s.id) };
+      try {
+        await commitCalc(apply ? p.plan : p.keep, p.signature, apply ? '✅ Ruta reacomodada' : '✅ Horas actualizadas; el orden no cambió');
+        undoOrder = apply ? previous : null;
+        setTip(apply ? '✅ Ruta reacomodada. Revisa si hay que avisar una nueva hora a alguien.' : '',
+          apply ? [['undo', '↩️ Regresar al orden anterior']] : []);
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    // Pone una parada nueva (o con otra dirección) en su mejor hueco; las demás no cambian de orden
+    function insertStop(stop, now, icon, snapBefore = null) {
+      const snap = snapBefore || legSnapshot();
+      const rest = pendingStops().filter((s) => s.id !== stop.id);
+      const { placed, slot, extraMin } = bestSlot(stop, rest, routeInProgress() ? 1 : 0);
+      const writes = retimeWrites(snap, placed, now, stop.id);
+      const late = placed.filter((s) => windowLateMin(s) > 0);
+      setTip(`${icon} <b>${escapeHtml(stopName(stop))}</b> quedó en el lugar ${slot + 1}, ${slotText(placed, slot)}` +
+        `${extraMin ? ` (unos <b>+${extraMin} min</b>)` : ''}. Las demás siguen en orden.` +
+        `${late.length ? `<br/>⚠️ No se alcanza el horario de ${late.map((s) => `<b>${escapeHtml(stopName(s))}</b>`).join(', ')}.` : ''}`,
+        [...(rest.length > 1 ? [['rearrange', '✨ Reacomodar']] : []), ...(slot < rest.length ? [['end', 'Ponerla al final', stop.id]] : [])]);
+      return writes;
+    }
+
+    async function saveNewOrder(next, successToast) {
+      const now = Date.now();
+      const writes = retimeWrites(legSnapshot(), next, now);
+      markLocalEdit(pathConfig(), now);
+      writes.push(makeUpdateWrite(pathConfig(), { ...routePatch(), syncRev: uid(), updatedAt: now }));
+      renderRoute();
+      renderMap();
+      scheduleAutoRefresh();
+      await sendOrQueueWrites(writes, successToast);
+    }
+    async function postponeStop(id) {
+      const list = pendingStops();
+      const idx = list.findIndex((s) => s.id === id);
+      const stop = list[idx];
+      if (idx === list.length - 1) {
+        toast(list.length === 1 ? 'Es la única parada que queda.' : 'Ya es la última de la ruta.');
+        return;
+      }
+      const now = Date.now();
+      const snap = legSnapshot();
+      const clear = { fixedPos: 'auto', notifiedAt: null, notifiedEta: null };
+      Object.assign(stop, clear);
+      const rest = list.filter((s) => s.id !== id);
+      const { placed, slot } = bestSlot(stop, rest, idx + 2);
+      const writes = [...retimeWrites(snap, placed, now, id)];
+      stop.updatedAt = now;
+      markLocalEdit(pathStop(id), now);
+      writes.push(makeUpdateWrite(pathStop(id), { ...timingFields(stop), ...clear, updatedAt: now }));
+      markLocalEdit(pathConfig(), now);
+      writes.push(makeUpdateWrite(pathConfig(), { ...routePatch(), syncRev: uid(), updatedAt: now }));
+      setTip(`⏭️ <b>${escapeHtml(stopName(stop))}</b> pasó al lugar ${slot + 1}, ${slotText(placed, slot)}. Las demás siguen en orden.`);
+      renderRoute();
+      renderMap();
+      scheduleAutoRefresh();
+      await sendOrQueueWrites(writes, `⏭️ ${stopName(stop)} quedó para después`);
+    }
+    async function setNotified(stop, at, eta) {
+      const now = Date.now();
+      Object.assign(stop, { notifiedAt: at, notifiedEta: eta, updatedAt: now });
+      markLocalEdit(pathStop(stop.id), now);
+      renderRoute();
+      await sendOrQueueWrites([makeUpdateWrite(pathStop(stop.id), { notifiedAt: at, notifiedEta: eta, updatedAt: now }), syncTick(now)]);
+    }
+
+    document.getElementById('route-tip').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-tip]');
+      if (!btn) return;
+      const { tip, id } = btn.dataset;
+      setTip('');
+      if (tip === 'rearrange' || tip === 'full') {
+        if (routeInProgress()) await rearrange({ useGps: true, full: tip === 'full' });
+        else document.getElementById('btn-optimize').click();
+      } else if (tip === 'end') {
+        const list = pendingStops();
+        const stop = list.find((s) => s.id === id);
+        if (stop) await saveNewOrder([...list.filter((s) => s !== stop), stop], 'Quedó al final de la ruta');
+      } else if (tip === 'undo' && undoOrder && undoOrder.routeId === currentRoute().id) {
+        const pos = new Map(undoOrder.ids.map((x, i) => [x, i]));
+        const list = pendingStops().map((s, i) => [s, pos.has(s.id) ? pos.get(s.id) : i]);
+        undoOrder = null;
+        await saveNewOrder(list.sort((a, b) => a[1] - b[1]).map(([s]) => s), '↩️ Regresó el orden anterior');
+      }
+    });
+    document.getElementById('plan-backdrop').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-plan]');
+      if (btn) finishPlan(btn.dataset.plan);
+      else if (e.target.id === 'plan-backdrop' || e.target.closest('[data-close]')) {
+        planPreview = null;
+        document.getElementById('plan-backdrop').classList.remove('open');
+      }
+    });
 
     /* ==================== WHATSAPP INTELIGENTE ==================== */
     function openWhatsApp(stop) {
@@ -3925,7 +4556,8 @@
       const horaText = formatClock(targetMs);
       const nombre = extractFirstName(stop.label);
 
-      const template = isFutureScheduled
+      const drift = stop.notifiedAt ? noticeDriftMin(stop) : 0;
+      const template = Math.abs(drift) >= 10 ? (drift > 0 ? WA_LATER : WA_SOONER) : isFutureScheduled
         ? (state.settings.waTemplateScheduled || DEFAULT_WA_SCHED)
         : (state.settings.waTemplateNow || DEFAULT_WA_NOW);
 
@@ -3935,6 +4567,7 @@
         .replace(/\{hora\}/gi, horaText);
 
       window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+      if (!stop.done) setNotified(stop, nowMs, targetMs);
     }
 
     /* ==================== REORDENAMIENTO MANUAL ==================== */
@@ -3947,24 +4580,7 @@
       const reordered = [...pending];
       [reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
 
-      const now = Date.now();
-      const rev = uid();
-      const doneStops = state.stops.filter((s) => s.done);
-      const updatedPending = reordered.map((s, i) => ({ ...s, order: i, updatedAt: now }));
-
-      state.stops = [...updatedPending, ...doneStops];
-      state.routeDirty = true;
-      renderRoute();
-      renderMap();
-
-      const writes = [];
-      updatedPending.forEach((s) => {
-        markLocalEdit(pathStop(s.id), now);
-        writes.push(makeUpdateWrite(pathStop(s.id), { order: s.order, updatedAt: now }));
-      });
-      markLocalEdit(pathConfig(), now);
-      writes.push(makeUpdateWrite(pathConfig(), { routeDirty: true, syncRev: rev, updatedAt: now }));
-      await sendOrQueueWrites(writes);
+      await saveNewOrder(reordered, '');
     }
 
     /* ==================== PEDIDOS Y COBROS ==================== */
@@ -4267,10 +4883,11 @@
         b.classList.toggle('active', Number(b.dataset.min) === Number(state.planner.serviceMin));
       });
 
-      document.getElementById('dirty-banner').classList.toggle(
-        'show',
-        Boolean(state.routeDirty && state.stops.filter((s) => !s.done).length > 0)
-      );
+      const waiting = pendingStops().length > 0;
+      document.getElementById('btn-recalc-order').style.display = waiting ? '' : 'none';
+      document.getElementById('btn-optimize').textContent = waiting && routeInProgress() ? '✨ Reacomodar ruta' : '✨ Optimizar ruta';
+      renderRouteNote();
+      renderTip();
     }
 
     function renderRoute() {
@@ -4288,7 +4905,7 @@
 
       const statsEl = document.getElementById('header-stats');
       if (state.routeMeta && pending.length) {
-        const totalSec = (state.routeMeta.totalDriveSec || 0) + (state.routeMeta.totalServiceSec || 0);
+        const totalSec = (state.routeMeta.totalDriveSec || 0) + (state.routeMeta.totalServiceSec || 0) + (state.routeMeta.totalWaitSec || 0);
         const km = ((state.routeMeta.totalDistMeters || 0) / 1000).toFixed(1);
         statsEl.innerHTML = `<strong>${pending.length} pendientes</strong><span>${formatDuration(totalSec)} · ${km} km</span>`;
       } else {
@@ -4308,7 +4925,6 @@
         sumEl.innerHTML = `
           🗓️ Salida (${originTxt}): <strong>${escapeHtml(startLabel)}</strong> · Fin aprox.: <strong>${escapeHtml(endLabel)}</strong> (${endModeTxt})<br/>
           🚗 Manejo: <strong>${driveTxt}</strong> (${km} km) · ⏱️ Entregas: <strong>${state.planner.serviceMin} min/parada</strong>
-          ${state.routeDirty ? '<br/><span style="color:#b45309;font-weight:700;">⚠️ Orden modificado manualmente: presiona Recalcular para actualizar horarios.</span>' : ''}
         `;
         sumEl.classList.add('show');
       } else {
@@ -4334,9 +4950,19 @@
             const km = ((stop.legMeters || 0) / 1000).toFixed(1);
             const parts = [];
             if (stop.etaTimestamp) parts.push(`<span>🕐 ~${formatClock(stop.etaTimestamp)}</span>`);
+            if (stop.waitSec >= 60) parts.push(`<span class="wait">⏳ Esperas ${formatDuration(stop.waitSec)}</span>`);
             if (stop.legSec) parts.push(`<span>🚗 ${formatDuration(stop.legSec)} · ${km} km</span>`);
             metaHtml = `<div class="stop-meta">${parts.join('')}</div>`;
           }
+
+          const lateMin = windowLateMin(stop);
+          const drift = stop.notifiedAt ? noticeDriftMin(stop) : 0;
+          const winHtml = windowText(stop)
+            ? `<div class="win-line${lateMin ? ' late' : ''}">🕒 ${windowText(stop)}${lateMin ? ` · ⚠️ llegas ${formatDuration(lateMin * 60)} tarde` : ''}</div>` : '';
+          const noticeHtml = stop.notifiedAt
+            ? `<button type="button" class="notice-chip" data-act="unnotify" data-id="${stop.id}">📣 Avisada: ~${formatClock(stop.notifiedEta)}</button>` +
+              (Math.abs(drift) >= LATE_NOTICE_MIN
+                ? `<button type="button" class="notice-update" data-act="wa" data-id="${stop.id}">${drift > 0 ? '⏰ Llegas más tarde' : '⏰ Llegas antes'} de lo avisado · 💬 Avisar nueva hora</button>` : '') : '';
 
           const cleanTel = (stop.phone || '').replace(/[^\d+]/g, '');
           const callBtnHtml = cleanTel
@@ -4357,7 +4983,9 @@
                   ${stop.phone ? `<div class="stop-phone">📱 ${escapeHtml(formatPhone(stop.phone))}</div>` : ''}
                   ${stop.products ? `<div class="stop-order">🧴 ${escapeHtml(stop.products)}</div>` : ''}
                   ${!stop.products && expectedAmount(stop) === null ? `<button type="button" class="add-order-btn" data-act="order" data-id="${stop.id}">＋ Monto y productos</button>` : ''}
+                  ${winHtml}
                   ${metaHtml}
+                  ${noticeHtml}
                 </div>
                 <div class="stop-side-tools">
                   <div class="reorder-row">
@@ -4380,7 +5008,10 @@
                 <button type="button" class="btn btn-wa btn-sm" data-act="wa" data-id="${stop.id}">💬 WhatsApp</button>
                 <button type="button" class="btn btn-soft btn-sm" data-act="done" data-id="${stop.id}">✅ Listo</button>
               </div>
-              <button type="button" class="fail-btn" data-act="fail" data-id="${stop.id}">🚫 No entregado</button>
+              <div class="alt-row">
+                <button type="button" class="fail-btn later" data-act="later" data-id="${stop.id}">⏭️ Dejar para después</button>
+                <button type="button" class="fail-btn" data-act="fail" data-id="${stop.id}">🚫 No entregado</button>
+              </div>
             </div>
           `;
         }).join('');
@@ -4521,6 +5152,9 @@
       document.getElementById('btn-save-modal').textContent = isClient ? 'Guardar clienta' : 'Guardar parada';
       document.getElementById('m-pos-wrap').style.display = isClient ? 'none' : 'block';
       document.getElementById('m-order-wrap').style.display = isClient ? 'none' : 'block';
+      document.getElementById('m-win-wrap').style.display = isClient ? 'none' : 'block';
+      document.getElementById('m-win-from').value = (!isClient && item?.winFrom) || '';
+      document.getElementById('m-win-to').value = (!isClient && item?.winTo) || '';
       const known = !isClient && item ? expectedAmount(item) : null;
       document.getElementById('m-amount').value = known === null ? '' : String(known);
       document.getElementById('m-products').value = (!isClient && item?.products) || '';
@@ -4678,10 +5312,10 @@
     [['origin-gps', true], ['origin-home', false]].forEach(([btnId, useGps]) => {
       document.getElementById(btnId).addEventListener('click', () => {
         document.getElementById('origin-backdrop').classList.remove('open');
-        runRouteCalculation({ useGps, keepManualOrder: false });
+        rearrange({ useGps });
       });
     });
-    document.getElementById('btn-recalc-order').addEventListener('click', () => runRouteCalculation({ useGps: false, keepManualOrder: true }));
+    document.getElementById('btn-recalc-order').addEventListener('click', () => refreshTimes());
 
     document.getElementById('pending-list').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-act]');
@@ -4702,17 +5336,21 @@
 
         const now = Date.now();
         const rev = uid();
+        const snap = legSnapshot();
         state.stops = state.stops.filter((s) => s.id !== id);
-        if (state.routeMeta) state.routeDirty = true;
+        const retimed = retimeWrites(snap, pendingStops(), now);
         markLocalDelete(pathStop(id), now);
         markLocalEdit(pathConfig(), now);
+        tipAfterRemoval(`🗑️ Quitaste a <b>${escapeHtml(stopName(stop))}</b>.`);
         renderRoute();
         renderMap();
+        scheduleAutoRefresh();
 
         const writes = [
           makeDeleteWrite(pathStop(id)),
+          ...retimed,
           makeUpdateWrite(pathConfig(), {
-            ...(state.routeMeta ? { routeDirty: true } : {}),
+            ...routePatch(),
             syncRev: rev,
             updatedAt: now
           })
@@ -4728,6 +5366,10 @@
         failTarget = { ...stop };
         document.getElementById('fail-title').textContent = `🚫 No entregado: ${stripAmount(stop.label) || 'Sin nombre'}`;
         document.getElementById('fail-backdrop').classList.add('open');
+      } else if (act === 'later') {
+        await postponeStop(id);
+      } else if (act === 'unnotify') {
+        if (confirm(`¿Quitar la marca de avisada a ${stopName(stop)}? Podrá moverse al reacomodar la ruta.`)) await setNotified(stop, null, null);
       } else if (act === 'order') {
         openModal('edit-stop', stop, 'm-amount');
       }
@@ -4824,7 +5466,7 @@
       const inTarget = state.allStops.filter((x) => !x.done && routeIdOf(x) === routeId);
       const patch = {
         routeId, done: false, doneAt: null, failReason: null, collected: null, payMethod: null, fixedPos: 'auto',
-        legSec: null, legMeters: null, etaTimestamp: null,
+        legSec: null, legMeters: null, etaTimestamp: null, waitSec: 0, notifiedAt: null, notifiedEta: null,
         order: inTarget.length ? Math.max(...inTarget.map((x) => x.order ?? 0)) + 1 : 0, updatedAt: now
       };
       Object.assign(stop, patch);
@@ -4922,8 +5564,9 @@
       if (next) {
         document.getElementById('next-title').textContent = 'Siguiente parada';
         body.innerHTML = `<div class="next-info"><b>${escapeHtml(stripAmount(next.label) || 'Sin nombre')}</b>${escapeHtml(next.address)}` +
-          `${next.etaTimestamp && !state.routeDirty ? `<br/>🕐 Llegas ~${formatClock(next.etaTimestamp)}` : ''}` +
-          `${state.routeDirty ? '<br/>⚠️ La ruta cambió: conviene optimizarla antes de seguir.' : ''}</div>`;
+          `${next.etaTimestamp ? `<br/>🕐 Llegas ~${formatClock(next.etaTimestamp)}${state.routeDirty ? ' (aproximado)' : ''}` : ''}` +
+          `${windowText(next) ? `<br/>🕒 ${windowText(next)}` : ''}` +
+          `${next.notifiedAt ? `<br/>📣 Avisada: ~${formatClock(next.notifiedEta)}` : ''}</div>`;
         go.textContent = '🧭 Ir';
         go.href = `https://www.google.com/maps/dir/?api=1&destination=${Number(next.lat)},${Number(next.lng)}&travelmode=driving`;
         go.style.display = '';
@@ -4967,6 +5610,7 @@
       if (focusedPin?.stopId === id) clearFocusedPin();
       const now = Date.now();
       const rev = uid();
+      const snap = legSnapshot();
 
       stop.done = true;
       const outcome = charge
@@ -4980,29 +5624,10 @@
       markLocalEdit(pathConfig(), now);
 
       // Ajustar las horas restantes a la hora real de esta entrega
-      const etaWrites = [];
-      let metaPatch = {};
-      const remaining = state.stops.filter((s) => !s.done);
-      if (remaining.length && !state.routeDirty && getLastDeliveryInRoute()?.id === id) {
-        const { updatedStops, nextMeta } = computeTimingsPayload(
-          remaining, state.routeMeta, state.planner.serviceMin, now
-        );
-        const etaById = new Map(updatedStops.map((s) => [s.id, s.etaTimestamp]));
-        remaining.forEach((s) => {
-          const eta = etaById.get(s.id);
-          if (!eta) return;
-          s.etaTimestamp = eta;
-          s.updatedAt = now;
-          markLocalEdit(pathStop(s.id), now);
-          etaWrites.push(makeUpdateWrite(pathStop(s.id), { etaTimestamp: eta, updatedAt: now }));
-        });
-        state.routeMeta = nextMeta;
-        metaPatch = { routeMeta: nextMeta };
-      } else if (failReason === 'canceled' && remaining.length && state.routeMeta) {
-        // Ya no se pasará por ahí: el recorrido entre las demás cambió
-        state.routeDirty = true;
-        metaPatch = { routeDirty: true };
-      }
+      const etaWrites = retimeWrites(snap, pendingStops(), now);
+      const metaPatch = routePatch();
+      if (failReason === 'canceled') tipAfterRemoval(`❌ <b>${escapeHtml(stopName(stop))}</b> canceló.`);
+      scheduleAutoRefresh();
       renderRoute();
       renderMap();
       openNextStop();
@@ -5058,9 +5683,10 @@
       const now = Date.now();
       const rev = uid();
 
+      const snap = legSnapshot();
       const wasFailed = Boolean(stop.failReason);
       if (wasFailed) {
-        // Se reintenta al final; al optimizar tomará su mejor lugar
+        // Se reintenta al final; al reacomodar tomará su mejor lugar
         const pend = state.stops.filter((s) => !s.done);
         stop.order = pend.length ? Math.max(...pend.map((s) => s.order ?? 0)) + 1 : 0;
       }
@@ -5072,12 +5698,14 @@
       stop.done = false;
       stop.doneAt = null;
       stop.updatedAt = now;
-      state.stops = state.stops.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      if (state.routeMeta) state.routeDirty = true;
+      const back = state.stops.filter((s) => !s.done && s.id !== id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      if (wasFailed) back.push(stop); else back.unshift(stop);
+      const retimed = retimeWrites(snap, back, now, id);
       markLocalEdit(pathStop(id), now);
       markLocalEdit(pathConfig(), now);
       renderRoute();
       renderMap();
+      scheduleAutoRefresh();
 
       const writes = [
         makeUpdateWrite(pathStop(id), {
@@ -5086,11 +5714,12 @@
           collected: null,
           payMethod: null,
           failReason: null,
-          order: stop.order ?? 0,
+          ...timingFields(stop),
           updatedAt: now
         }),
+        ...retimed,
         makeUpdateWrite(pathConfig(), {
-          ...(state.routeMeta ? { routeDirty: true } : {}),
+          ...routePatch(),
           lastDeliveryAt: now,
           syncRev: rev,
           updatedAt: now
@@ -5168,6 +5797,10 @@
 
     document.getElementById('fab-add').addEventListener('click', () => openModal('add-stop'));
     document.getElementById('btn-new-client').addEventListener('click', () => openModal('add-client'));
+    document.getElementById('m-win-clear').addEventListener('click', () => {
+      document.getElementById('m-win-from').value = '';
+      document.getElementById('m-win-to').value = '';
+    });
     document.getElementById('btn-close-modal').addEventListener('click', closeModal);
     document.getElementById('modal-backdrop').addEventListener('click', (e) => {
       if (e.target.id === 'modal-backdrop') closeModal();
@@ -5186,6 +5819,12 @@
       if (isStop && Number.isNaN(typedAmount)) {
         toast('⚠️ Revisa el monto: escribe solo números, por ejemplo 550.');
         document.getElementById('m-amount').focus();
+        return;
+      }
+      const winFrom = (isStop && document.getElementById('m-win-from').value) || null;
+      const winTo = (isStop && document.getElementById('m-win-to').value) || null;
+      if (winFrom && winTo && winFrom >= winTo) {
+        toast('⚠️ Revisa el horario: la segunda hora debe ser más tarde que la primera.');
         return;
       }
       // "Mary 3GP $550" → nombre "Mary 3GP" y monto 550, para no arrastrar cobros viejos al directorio
@@ -5255,13 +5894,15 @@
           fixedPos,
           amount,
           products,
+          winFrom,
+          winTo,
           done: false,
           order: minOrder,
           createdAt: now,
           updatedAt: now
         };
-        state.stops = [newStop, ...state.stops].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        if (state.routeMeta) state.routeDirty = true;
+        if (state.routeMeta) writes.push(...insertStop(newStop, now, '➕'));
+        else state.stops = [newStop, ...state.stops].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
         markLocalEdit(pathStop(newStopId), now);
         const { id: _sid, ...stopData } = newStop;
@@ -5270,7 +5911,7 @@
         markLocalEdit(pathConfig(), now);
         writes.push(makeUpdateWrite(pathConfig(), {
           ...learnProducts(products),
-          ...(state.routeMeta ? { routeDirty: true } : {}),
+          ...routePatch(),
           syncRev: rev,
           updatedAt: now
         }));
@@ -5287,6 +5928,7 @@
         renderClients();
         renderRoute();
         focusMapOnPin(focusedPin);
+        scheduleAutoRefresh();
         await sendOrQueueWrites(writes, '✅ Parada guardada — confirma el pin en el mapa');
       } else if (modalMode === 'edit-stop') {
         let finalClientId = modalLinkedClientId;
@@ -5344,6 +5986,8 @@
         const routeChanged = Boolean(state.routeMeta) && (coordsChanged ||
           fixedPos !== (state.stops.find((s) => s.id === editingId)?.fixedPos || 'auto'));
         const targetStop = state.stops.find((s) => s.id === editingId);
+        const snap = legSnapshot();
+        const movedKm = modalOriginalLoc ? haversineKm(modalOriginalLoc, modalLoc) : 0;
         if (targetStop) {
           targetStop.clientId = finalClientId;
           targetStop.label = label;
@@ -5354,9 +5998,23 @@
           targetStop.fixedPos = fixedPos;
           targetStop.amount = amount;
           targetStop.products = products;
+          targetStop.winFrom = winFrom;
+          targetStop.winTo = winTo;
           targetStop.updatedAt = now;
         }
-        if (routeChanged) state.routeDirty = true;
+        if (state.routeMeta && targetStop && !targetStop.done) {
+          // Otra dirección: se busca su nuevo lugar. Un ajuste pequeño del pin no la mueve.
+          if (movedKm > 0.3) writes.push(...insertStop(targetStop, now, '📍', snap));
+          else {
+            writes.push(...retimeWrites(snap, pendingStops(), now, editingId));
+            const late = windowLateMin(targetStop);
+            if (late) {
+              setTip(`🕒 Así como va la ruta llegarías ${formatDuration(late * 60)} tarde con <b>${escapeHtml(stopName(targetStop))}</b>.`,
+                [['rearrange', '✨ Reacomodar para cumplir']]);
+            }
+          }
+          if (routeChanged) state.routeDirty = true;
+        }
 
         markLocalEdit(pathStop(editingId), now);
         writes.push(makeUpdateWrite(pathStop(editingId), {
@@ -5369,13 +6027,16 @@
           fixedPos,
           amount,
           products,
+          winFrom,
+          winTo,
+          ...(targetStop ? timingFields(targetStop) : {}),
           updatedAt: now
         }));
 
         markLocalEdit(pathConfig(), now);
         writes.push(makeUpdateWrite(pathConfig(), {
           ...learnProducts(products),
-          ...(routeChanged ? { routeDirty: true } : {}),
+          ...routePatch(),
           syncRev: rev,
           updatedAt: now
         }));
@@ -5391,6 +6052,7 @@
           address: modalLoc.address,
           stopId: editingId
         });
+        scheduleAutoRefresh();
         await sendOrQueueWrites(writes, syncChecked ? '✅ Parada y directorio actualizados' : '✅ Parada actualizada');
       } else if (modalMode === 'add-client') {
         const newClientId = uid();
@@ -5535,18 +6197,20 @@
           createdAt: now,
           updatedAt: now
         };
-        state.stops = [...state.stops, newStop].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        if (state.routeMeta) state.routeDirty = true;
+        const retimed = state.routeMeta ? insertStop(newStop, now, '➕') : [];
+        if (!state.routeMeta) state.stops = [...state.stops, newStop].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         renderRoute();
         renderMap();
+        scheduleAutoRefresh();
 
         markLocalEdit(pathStop(newStopId), now);
         markLocalEdit(pathConfig(), now);
         const { id: _sid, ...stopData } = newStop;
         const writes = [
           makeUpdateWrite(pathStop(newStopId), stopData),
+          ...retimed,
           makeUpdateWrite(pathConfig(), {
-            ...(state.routeMeta ? { routeDirty: true } : {}),
+            ...routePatch(),
             syncRev: rev,
             updatedAt: now
           })
@@ -5621,7 +6285,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.8.3',
+        version: '3.9.0',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
