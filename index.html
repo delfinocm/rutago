@@ -277,9 +277,6 @@
     .notice-chip, .notice-update { display: block; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; line-height: 1.35; }
     .notice-chip { background: #dcfce7; color: #166534; }
     .notice-update { background: var(--accent-soft); color: #78350f; min-height: 38px; }
-    .alt-row { display: flex; gap: 8px; }
-    .alt-row .fail-btn { flex: 1 1 0; min-width: 0; }
-    .alt-row .fail-btn.later { color: var(--primary-dark); }
     .win-row { display: flex; align-items: center; gap: 7px; }
     .win-row input { flex: 1 1 0; width: 100%; min-width: 0; min-height: 46px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
     .plan-summary { font-size: 14.5px; line-height: 1.5; margin-bottom: 10px; }
@@ -993,7 +990,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.1 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.2 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -4150,7 +4147,7 @@
       let text = '';
       if (pending.length && state.routeDirty) text = routeInProgress()
         ? '⚠️ La ruta cambió: las horas son aproximadas. Toca <b>Actualizar horas</b> para confirmarlas.'
-        : '⚠️ La ruta cambió: cuando termines de agregar, toca <b>Optimizar ruta</b>.';
+        : '⚠️ Horas aproximadas. Toca <b>Actualizar horas</b> para respetar este orden, u <b>Optimizar ruta</b> para que la app busque el mejor.';
       else if (lateMin >= 10) text = `⏰ Las horas ya se atrasaron unos ${lateMin} min. Toca <b>Actualizar horas</b>.`;
       box.innerHTML = text;
       box.classList.toggle('show', Boolean(text));
@@ -4500,32 +4497,6 @@
       renderMap();
       scheduleAutoRefresh();
       await sendOrQueueWrites(writes, successToast);
-    }
-    async function postponeStop(id) {
-      const list = pendingStops();
-      const idx = list.findIndex((s) => s.id === id);
-      const stop = list[idx];
-      if (idx === list.length - 1) {
-        toast(list.length === 1 ? 'Es la única parada que queda.' : 'Ya es la última de la ruta.');
-        return;
-      }
-      const now = Date.now();
-      const snap = legSnapshot();
-      const clear = { fixedPos: 'auto', notifiedAt: null, notifiedEta: null };
-      Object.assign(stop, clear);
-      const rest = list.filter((s) => s.id !== id);
-      const { placed, slot } = bestSlot(stop, rest, idx + 2);
-      const writes = [...retimeWrites(snap, placed, now, id)];
-      stop.updatedAt = now;
-      markLocalEdit(pathStop(id), now);
-      writes.push(makeUpdateWrite(pathStop(id), { ...timingFields(stop), ...clear, updatedAt: now }));
-      markLocalEdit(pathConfig(), now);
-      writes.push(makeUpdateWrite(pathConfig(), { ...routePatch(), syncRev: uid(), updatedAt: now }));
-      setTip(`⏭️ <b>${escapeHtml(stopName(stop))}</b> pasó al lugar ${slot + 1}, ${slotText(placed, slot)}. Las demás siguen en orden.`);
-      renderRoute();
-      renderMap();
-      scheduleAutoRefresh();
-      await sendOrQueueWrites(writes, `⏭️ ${stopName(stop)} quedó para después`);
     }
     async function setNotified(stop, at, eta) {
       const now = Date.now();
@@ -5051,10 +5022,7 @@
                 <button type="button" class="btn btn-wa btn-sm" data-act="wa" data-id="${stop.id}">💬 WhatsApp</button>
                 <button type="button" class="btn btn-soft btn-sm" data-act="done" data-id="${stop.id}">✅ Listo</button>
               </div>
-              <div class="alt-row">
-                <button type="button" class="fail-btn later" data-act="later" data-id="${stop.id}">⏭️ Dejar para después</button>
-                <button type="button" class="fail-btn" data-act="fail" data-id="${stop.id}">🚫 No entregado</button>
-              </div>
+              <button type="button" class="fail-btn" data-act="fail" data-id="${stop.id}">🚫 No entregado</button>
             </div>
           `;
         }).join('');
@@ -5409,8 +5377,6 @@
         failTarget = { ...stop };
         document.getElementById('fail-title').textContent = `🚫 No entregado: ${stripAmount(stop.label) || 'Sin nombre'}`;
         document.getElementById('fail-backdrop').classList.add('open');
-      } else if (act === 'later') {
-        await postponeStop(id);
       } else if (act === 'unnotify') {
         if (confirm(`¿Quitar la marca de avisada a ${stopName(stop)}? Podrá moverse al reacomodar la ruta.`)) await setNotified(stop, null, null);
       } else if (act === 'order') {
@@ -6332,7 +6298,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.1',
+        version: '3.9.2',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
