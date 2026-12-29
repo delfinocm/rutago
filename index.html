@@ -266,7 +266,8 @@
     .action-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
     .dirty-banner { display: none; margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); color: #78350f; font-size: 13px; line-height: 1.4; }
     .calc-row { display: flex; gap: 8px; }
-    .calc-row .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding-left: 6px; padding-right: 6px; font-size: 14.5px; }
+    .calc-row .btn { flex: 1 1 0; min-width: 0; min-height: 58px; padding: 8px 4px; flex-direction: column; gap: 2px; font-size: 14.5px; }
+    .calc-row small { font-size: 12px; font-weight: 600; opacity: 0.92; }
     .route-tip { display: none; position: relative; margin-bottom: 12px; padding: 12px 40px 12px 14px; border-radius: var(--radius); background: #ecfdf5; border: 1px solid #99f6e4; font-size: 14px; line-height: 1.45; word-break: break-word; }
     .route-tip.show { display: block; }
     .tip-close { position: absolute; top: 2px; right: 2px; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 15px; }
@@ -831,8 +832,8 @@
         </div>
 
         <div class="calc-row" id="calc-row">
-          <button type="button" class="btn btn-soft" id="btn-recalc-order">🕐 Actualizar horas</button>
-          <button type="button" class="btn btn-primary" id="btn-optimize">✨ Optimizar ruta</button>
+          <button type="button" class="btn btn-primary" id="btn-recalc-order"><span>🕐 Actualizar horas</span><small>Respeta tu orden</small></button>
+          <button type="button" class="btn btn-primary" id="btn-optimize"><span id="btn-optimize-text">✨ Optimizar ruta</span><small>Busca el mejor orden</small></button>
         </div>
 
         <div class="dirty-banner" id="dirty-banner" role="status"></div>
@@ -990,7 +991,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.2 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.3 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -4899,7 +4900,7 @@
 
       const waiting = pendingStops().length > 0;
       document.getElementById('btn-recalc-order').style.display = waiting ? '' : 'none';
-      document.getElementById('btn-optimize').textContent = waiting && routeInProgress() ? '✨ Reacomodar ruta' : '✨ Optimizar ruta';
+      document.getElementById('btn-optimize-text').textContent = waiting && routeInProgress() ? '✨ Reacomodar ruta' : '✨ Optimizar ruta';
       renderRouteNote();
       renderTip();
     }
@@ -6298,7 +6299,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.2',
+        version: '3.9.3',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
