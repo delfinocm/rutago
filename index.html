@@ -991,7 +991,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.3 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.4 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -2757,7 +2757,8 @@
         r = d && result(d[0], d[1], unsure ? 'aprox' : 'destino');
         if (r) return r;
       }
-      if (isRoute) {
+      // Si después de las coordenadas viene otro punto, son de la salida y no del destino
+      if (isRoute && !sources.some((s) => /!2d-?\d[\d.]*(?:!(?!1d).*)?!1m0/.test(s.slice(s.lastIndexOf('!1d'))))) {
         r = last(/!1d(-?\d{1,3}\.\d+)!2d(-?\d{1,2}\.\d+)/g, 'destino', true);
         if (r) return r;
       }
@@ -2804,11 +2805,38 @@
       return { code: m[1].toUpperCase(), fullText: t };
     }
 
+    // Plazas y negocios: el enlace trae su identificador o su nombre en lugar de coordenadas
+    async function locatePlace(place) {
+      const text = (place.text || '').trim();
+      const named = (loc) => ({ ...loc, address: text.includes(',') ? text : [text, loc.address].filter(Boolean).join(', ') });
+      if (place.id) {
+        try {
+          return { ...named(await fetchPlaceDetails(place.id)), exact: true, kind: 'lugar' };
+        } catch (e) { console.error(e); }
+      }
+      if (!text) return null;
+      try {
+        // Buscado por nombre puede ser otra sucursal: se confirma en el mapa
+        const [best] = await fetchAutocomplete(text);
+        if (best) return { ...(await fetchPlaceDetails(best.placeId)), exact: false, kind: 'lugar' };
+      } catch (e) { console.error(e); }
+      return null;
+    }
+
     async function resolveShortLinkViaWorker(urlStr) {
       const res = await fetchWithTimeout(`${LINK_RESOLVER_URL}/?url=${encodeURIComponent(urlStr)}`, {}, 12000);
       const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.place) {
+        const found = await locatePlace(data.place);
+        if (found) return found;
+      }
       if (!res.ok || !data.ok || data.lat === undefined || data.lng === undefined) {
         throw new Error(data.error || 'No se pudieron leer las coordenadas de ese enlace.');
+      }
+      // Sin el punto real, Google responde con una zona cualquiera (a veces en otro país)
+      const home = state.settings.home;
+      if (data.exact !== true && home && haversineKm(home, { lat: Number(data.lat), lng: Number(data.lng) }) > 400) {
+        throw new Error('Ese enlace no trae la ubicación. Escribe el nombre del lugar o la calle y elígelo de la lista.');
       }
       return {
         lat: Number(data.lat),
@@ -2927,7 +2955,7 @@
     function setupAddressInput(inputEl, listEl, onSelect, warnEl, clearBtnEl, statusEl, onEdit, pickerTargetName) {
       // Sin punto exacto no se guarda nada: se abre el mapa para que la persona lo confirme
       const askToConfirm = (coords) => {
-        const msg = '⚠️ Ese enlace solo da una zona aproximada: confirma el punto en el mapa.';
+        const msg = coords.kind === 'lugar'          ? '⚠️ Encontré el lugar por su nombre: confirma que sea el correcto en el mapa.'          : '⚠️ Ese enlace solo da una zona aproximada: confirma el punto en el mapa.';
         if (statusEl) statusEl.textContent = msg;
         if (warnEl) {
           warnEl.textContent = `Ubicación aproximada, aún sin guardar. ${LIVE_LINK_HELP}`;
@@ -2992,7 +3020,7 @@
               const coords = await resolveShortLinkViaWorker(mapUrl);
               if (currentReq !== reqSeq) return;
               if (!coords.exact) { askToConfirm(coords); return; }
-              const address = await reverseGeocode(coords.lat, coords.lng);
+              const address = coords.address || await reverseGeocode(coords.lat, coords.lng);
               if (currentReq !== reqSeq) return;
               inputEl.value = address;
               lastLen = address.length;
@@ -6299,7 +6327,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.3',
+        version: '3.9.4',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
