@@ -993,7 +993,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.0 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.9.1 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -3844,12 +3844,18 @@
       return Math.round((s.etaTimestamp + waBufferMs() - s.notifiedEta) / 60000);
     }
 
-    // ¿Ya van repartiendo? Entonces manda el GPS y se protege lo próximo
+    // ¿Ya van repartiendo? Solo si hoy tocaron "Ir" o terminaron una parada; planear en casa no cuenta
     function routeInProgress() {
-      const meta = state.routeMeta;
-      if (state.stops.some((s) => s.done && s.doneAt && s.failReason !== 'canceled' && sameDay(s.doneAt))) return true;
-      return Boolean(meta && sameDay(meta.startTimeMs) &&
-        (meta.originMode !== 'home' || Date.now() - meta.startTimeMs > 10 * 60000));
+      const left = state.planner.departedAt;
+      return Boolean(left && sameDay(left)) ||
+        state.stops.some((s) => s.done && s.doneAt && s.failReason !== 'canceled' && sameDay(s.doneAt));
+    }
+    function markDeparted() {
+      const left = state.planner.departedAt;
+      if (left && sameDay(left)) return;
+      state.planner.departedAt = Date.now();
+      saveConfigPatch({ planner: state.planner });
+      setTimeout(renderRoute, 800); // sin estorbar la apertura de Google Maps
     }
 
     // Punto y hora desde donde se cuentan las paradas pendientes
@@ -4142,7 +4148,9 @@
       const lateMin = first?.etaTimestamp && routeInProgress()
         ? Math.round((Date.now() - first.etaTimestamp) / 60000) : 0;
       let text = '';
-      if (pending.length && state.routeDirty) text = '⚠️ La ruta cambió: las horas son aproximadas. Toca <b>Actualizar horas</b> para confirmarlas.';
+      if (pending.length && state.routeDirty) text = routeInProgress()
+        ? '⚠️ La ruta cambió: las horas son aproximadas. Toca <b>Actualizar horas</b> para confirmarlas.'
+        : '⚠️ La ruta cambió: cuando termines de agregar, toca <b>Optimizar ruta</b>.';
       else if (lateMin >= 10) text = `⏰ Las horas ya se atrasaron unos ${lateMin} min. Toca <b>Actualizar horas</b>.`;
       box.innerHTML = text;
       box.classList.toggle('show', Boolean(text));
@@ -4322,6 +4330,37 @@
 
     /* ---------- Optimizar / reacomodar ---------- */
     let planPreview = null;
+
+    // Mejor orden cuando todavía nada está comprometido: compara varias opciones con tiempos de Google.
+    // Si dos vueltas tardan casi lo mismo, gana la que atiende antes a las clientas.
+    async function bestFreshOrder(pending, origin, home, returnHome, dep, windows) {
+      const measure = async (ordered) => ({ ordered, route: await measureOrder(ordered, origin, dep, returnHome) });
+      const key = (list) => list.map((s) => s.id).join();
+      const options = [];
+      if (!windows) {
+        const g = await googleOrder(pending, origin, home || origin, returnHome, dep);
+        options.push(g.route ? g : await measure(g.ordered));
+      }
+      const extra = [bestLocalOrder(pending, origin, dep.startTimeMs, false)];
+      const free = !windows && pending.length > 2 && pending.every((s) => !s.fixedPos || s.fixedPos === 'auto');
+      if (free && returnHome) extra.push([...options[0].ordered].reverse());
+      const seen = new Set(options.map((o) => key(o.ordered)));
+      const more = extra.filter((o) => !seen.has(key(o)) && seen.add(key(o)));
+      // Si una comparación falla, basta con la primera opción
+      (await Promise.allSettled(more.map(measure))).forEach((r) => { if (r.status === 'fulfilled') options.push(r.value); });
+      if (!options.length) return measure(extra[0]);
+      const service = (state.planner.serviceMin || 0) * 60000;
+      options.forEach((o) => {
+        o.cost = measuredCost(o.ordered, o.route.legs || [], origin, dep.startTimeMs, false).total;
+        let t = 0;
+        o.waits = o.ordered.reduce((sum, _, i) => {
+          t += (i ? service : 0) + parseDurationSec(o.route.legs?.[i]?.duration) * 1000;
+          return sum + t;
+        }, 0);
+      });
+      const best = Math.min(...options.map((o) => o.cost));
+      return options.filter((o) => o.cost <= best + 300000).sort((a, b) => a.waits - b.waits)[0];
+    }
     async function rearrange({ useGps = false, full = false } = {}) {
       if (calcBusy) return;
       const pending = pendingStops();
@@ -4354,8 +4393,8 @@
 
         let ordered;
         let route = null;
-        if (gentle || windows) ordered = bestLocalOrder(pending, origin, dep.startTimeMs, gentle);
-        else ({ ordered, route } = await googleOrder(pending, origin, home || origin, returnHome, dep));
+        if (gentle) ordered = bestLocalOrder(pending, origin, dep.startTimeMs, true);
+        else ({ ordered, route } = await bestFreshOrder(pending, origin, home, returnHome, dep, windows));
 
         const changed = ordered.some((s, i) => s.id !== pending[i].id);
         const [now, next] = await Promise.all([
@@ -4406,7 +4445,7 @@
         `Terminas ~<b>${formatClock(after.endMs)}</b> (con tu orden actual, ~${formatClock(before.endMs)}).`,
         lateBefore > lateAfter ? `<br/>🕒 Cumples ${lateBefore - lateAfter} horario(s) que hoy no alcanzas.` : '',
         lateAfter ? `<br/>⚠️ ${lateAfter} horario(s) no se alcanzan ni así.` : '',
-        gentle ? '<br/>🔒 Las próximas no se mueven y nadie se adelanta a las que ya avisaste (📣).' : '<br/>⚠️ Aquí también pueden moverse las clientas que ya avisaste.'
+        gentle ? (routeInProgress() ? '<br/>🔒 Las próximas no se mueven y nadie se adelanta a las que ya avisaste (📣).' : '<br/>📣 Nadie se adelanta a las que ya avisaste.') : '<br/>⚠️ Aquí también pueden moverse las clientas que ya avisaste.'
       ].join('');
       document.getElementById('plan-list').innerHTML = rows.map((s, i) => {
         const was = oldPos.get(s.id);
@@ -4448,7 +4487,7 @@
       setTip(`${icon} <b>${escapeHtml(stopName(stop))}</b> quedó en el lugar ${slot + 1}, ${slotText(placed, slot)}` +
         `${extraMin ? ` (unos <b>+${extraMin} min</b>)` : ''}. Las demás siguen en orden.` +
         `${late.length ? `<br/>⚠️ No se alcanza el horario de ${late.map((s) => `<b>${escapeHtml(stopName(s))}</b>`).join(', ')}.` : ''}`,
-        [...(rest.length > 1 ? [['rearrange', '✨ Reacomodar']] : []), ...(slot < rest.length ? [['end', 'Ponerla al final', stop.id]] : [])]);
+        [...(rest.length > 1 ? [['rearrange', routeInProgress() ? '✨ Reacomodar' : '✨ Optimizar']] : []), ...(slot < rest.length ? [['end', 'Ponerla al final', stop.id]] : [])]);
       return writes;
     }
 
@@ -4495,6 +4534,10 @@
       renderRoute();
       await sendOrQueueWrites([makeUpdateWrite(pathStop(stop.id), { notifiedAt: at, notifiedEta: eta, updatedAt: now }), syncTick(now)]);
     }
+
+    // Tocar "Ir" indica que ya salieron
+    document.getElementById('pending-list').addEventListener('click', (e) => { if (e.target.closest('a.btn-nav')) markDeparted(); });
+    document.getElementById('next-go').addEventListener('click', markDeparted);
 
     document.getElementById('route-tip').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-tip]');
@@ -5540,7 +5583,7 @@
       }
       const route = {
         id: uid(), isRoute: true, name,
-        planner: { ...state.planner, departureMode: 'scheduled', scheduledIso },
+        planner: { ...state.planner, departedAt: null, departureMode: 'scheduled', scheduledIso },
         routeMeta: null, routeDirty: false, createdAt: now, updatedAt: now
       };
       state.routes = [...state.routes, route];
@@ -5751,6 +5794,7 @@
       state.stops = state.stops.filter((s) => !doneIds.has(s.id));
       const writes = [];
       if (closedRoute.id !== 'main' && !left) writes.push(...removeRoute(closedRoute.id, now));
+      else closedRoute.planner.departedAt = null;
       renderRoute();
       renderMap();
 
@@ -5760,6 +5804,7 @@
       });
       markLocalEdit(pathConfig(), now);
       writes.push(makeUpdateWrite(pathConfig(), {
+        ...(currentRoute() === closedRoute ? { planner: closedRoute.planner } : {}),
         lastDeliveryAt: now,
         syncRev: rev,
         updatedAt: now
@@ -5777,6 +5822,7 @@
       state.stops = [];
       state.routeMeta = null;
       state.routeDirty = false;
+      state.planner.departedAt = null;
       renderRoute();
       renderMap();
 
@@ -5787,6 +5833,7 @@
       });
       markLocalEdit(pathConfig(), now);
       writes.push(makeUpdateWrite(pathConfig(), {
+        planner: state.planner,
         routeMeta: null,
         routeDirty: false,
         syncRev: rev,
@@ -6285,7 +6332,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.0',
+        version: '3.9.1',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
