@@ -182,6 +182,30 @@
       padding: 5px 11px; font-size: 12px; font-weight: 700;
       box-shadow: var(--shadow); cursor: pointer;
     }
+    .map-bath-btn {
+      position: absolute; top: 10px; left: 10px; z-index: 5; min-height: 40px;
+      background: rgba(255, 255, 255, 0.96); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 800;
+      box-shadow: var(--shadow); cursor: pointer;
+    }
+    #bath-card { scroll-margin-top: calc(80px + env(safe-area-inset-top)); }
+    .bath-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .bath-times button { min-height: 58px; border: 2px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+    .bath-times button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .bath-row { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 12px; }
+    .bath-row.best { background: #ecfdf5; border-color: #5eead4; }
+    .bath-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+    .bath-info b { font-size: 17px; }
+    .bath-row .btn-nav { flex: 0 0 auto; min-height: 56px; padding: 0 20px; font-size: 17px; }
+    .bath-hide { align-self: flex-start; border: 0; background: none; padding: 7px 0 3px; font: inherit; font-size: 12.5px; color: var(--muted); text-decoration: underline; cursor: pointer; }
+    .bath-warn { margin-bottom: 8px; padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); color: #78350f; font-size: 14px; font-weight: 700; }
+    .bath-msg { margin: 4px 0 10px; font-size: 13.5px; }
+    .bath-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+    .bath-foot button { border: 0; background: none; padding: 9px 4px; font: inherit; font-weight: 800; color: var(--primary-dark); cursor: pointer; }
+    .bath-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .bath-chip { display: inline-flex; align-items: center; padding-left: 13px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-dark); font-size: 14.5px; font-weight: 700; }
+    .bath-chip button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 14px; cursor: pointer; }
     .map-fit-btn {
       position: absolute; top: 10px; right: 10px; z-index: 6;
       background: rgba(15, 23, 42, 0.9); color: #fff;
@@ -783,6 +807,7 @@
         <span>Ve a <b>Ajustes</b>, pega tu API Key de Google Maps y guarda tu dirección de Casa.</span>
       </div>
       <button class="map-toggle-btn" id="btn-toggle-map" type="button">↕️ Ampliar mapa</button>
+      <button class="map-bath-btn" id="btn-bath" type="button">🚻 Baño</button>
       <button class="map-fit-btn" id="btn-fit-route" type="button">🗺️ Ver toda la ruta</button>
     </div>
 
@@ -964,6 +989,17 @@
         <button type="button" class="btn btn-primary btn-block" id="btn-save-prefs">Guardar preferencias</button>
       </div>
 
+      <div class="card" id="bath-card">
+        <h3>🚻 Baños: dónde buscar</h3>
+        <div class="bath-chips" id="bath-chips"></div>
+        <div class="input-row">
+          <div class="input-wrap"><input type="text" id="bath-new" placeholder="Otro lugar, ej. KFC o gasolinera" maxlength="40" autocomplete="off" aria-label="Nombre del lugar" /></div>
+          <button type="button" class="btn btn-soft" id="bath-add">Agregar</button>
+        </div>
+        <div class="help-text">Escribe tiendas o negocios de tu ciudad donde puedas entrar al baño.</div>
+        <button type="button" class="btn btn-outline btn-sm btn-block" id="bath-unhide" style="display:none; margin-top:10px;"></button>
+      </div>
+
       <div class="card">
         <h3>💾 Respaldo y migración (v2 → Nube)</h3>
         <p class="help-text" style="margin-top:0; margin-bottom:12px;">
@@ -979,7 +1015,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.10.0 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.11.0 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1099,7 +1135,26 @@
         <a class="btn btn-nav choice-btn" id="next-go" target="_blank" rel="noopener"></a>
         <button type="button" class="btn btn-wa" id="next-wa">💬 Avisar que voy en camino</button>
         <button type="button" class="btn btn-outline" data-close>Ver la ruta</button>
+        <button type="button" class="btn btn-outline" id="next-bath">🚻 Necesito un baño</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== BAÑOS ==================== -->
+  <div class="modal-backdrop" id="bath-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bath-title">
+      <div class="modal-header">
+        <h2 id="bath-title">🚻 ¿Cuánto puedes aguantar?</h2>
+        <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
+      </div>
+      <div class="bath-times" id="bath-times">
+        <button type="button" data-max="0">¡Ya!</button>
+        <button type="button" data-max="5">5 min</button>
+        <button type="button" data-max="10">10 min</button>
+        <button type="button" data-max="15">15 min</button>
+      </div>
+      <div id="bath-results" role="status"></div>
+      <div class="bath-foot"><span id="bath-where"></span><button type="button" id="bath-edit">Cambiar</button></div>
     </div>
   </div>
 
@@ -4492,6 +4547,224 @@
       autoTimer = setTimeout(scheduleAutoRefresh, 15000);
     }
 
+    /* ==================== BAÑOS CERCA DE LA RUTA ==================== */
+    const BATH_DEFAULT = ['Soriana', 'Walmart', 'S-Mart'];
+    const BATH_MAX = 8;
+    const BATH_KEY = 'rutago_bath_v1';
+    const BATH_DAYS = 30 * 86400000;   // Google permite guardar coordenadas hasta 30 días
+    const BATH_AREA_KM = 5;            // dentro de esta distancia se reutiliza una búsqueda anterior
+    const bathPlaces = () => (Array.isArray(state.settings.bathPlaces) ? state.settings.bathPlaces : BATH_DEFAULT);
+    const bathHidden = () => (Array.isArray(state.settings.bathHidden) ? state.settings.bathHidden : []);
+    const plainText = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+    function readBathCache() {
+      let data = {};
+      try { data = JSON.parse(localStorage.getItem(BATH_KEY)) || {}; } catch (e) { /* sin guardado previo */ }
+      const fresh = (list) => (list || []).filter((x) => Date.now() - x.at < BATH_DAYS);
+      return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, { centers: fresh(v.centers), spots: fresh(v.spots) }]));
+    }
+
+    // Lugares de una tienda alrededor de un punto. Solo consulta a Google en zonas que no se han buscado.
+    async function findBathSpots(term, here, cache) {
+      const key = plainText(term);
+      const entry = cache[key] || (cache[key] = { centers: [], spots: [] });
+      const known = entry.centers.some((c) => haversineKm(c, here) <= BATH_AREA_KM);
+      if (known || !navigator.onLine) return;
+      const res = await fetchWithTimeout('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': (state.settings.apiKey || '').trim(),
+          'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryType,places.businessStatus'
+        },
+        body: JSON.stringify({
+          textQuery: term,
+          languageCode: 'es',
+          pageSize: 20,
+          locationBias: { circle: { center: { latitude: here.lat, longitude: here.lng }, radius: 8000 } }
+        })
+      }, 10000);
+      if (!res.ok) {
+        throw new Error(res.status === 429
+          ? 'Se alcanzó el tope de búsquedas de baños de hoy.'
+          : 'Google no permitió buscar lugares. Revisa Places API (New) en tu clave.');
+      }
+      const found = ((await res.json()).places || []).filter((p) => p.location && (!p.businessStatus || p.businessStatus === 'OPERATIONAL'));
+      // Cajeros, gimnasios ("Smart Fit") y similares no sirven, salvo que los hayan pedido
+      const skip = ['atm', 'bank', 'gym', 'fitness_center', 'parking', 'gas_station', 'pharmacy']
+        .filter((type) => !(type === 'gas_station' && /gas|pemex/.test(key)) && !(type === 'pharmacy' && /farmacia/.test(key)));
+      const useful = found.filter((p) => !skip.includes(p.primaryType));
+      const named = useful.filter((p) => plainText(p.displayName?.text).includes(key));
+      // "Soriana" debe llamarse así; "hospital" o "gasolinera" es un tipo de lugar y sirven todos
+      const list = named.length * 3 >= useful.length ? named : useful;
+      const now = Date.now();
+      entry.centers.push({ lat: here.lat, lng: here.lng, at: now });
+      list.forEach((p) => {
+        const spot = { id: p.id, lat: p.location.latitude, lng: p.location.longitude, at: now };
+        const same = entry.spots.findIndex((x) => x.id === spot.id || haversineKm(x, spot) < 0.15);
+        if (same >= 0) entry.spots[same] = spot; else entry.spots.push(spot);
+      });
+      try { localStorage.setItem(BATH_KEY, JSON.stringify(cache)); } catch (e) { /* sin espacio: se vuelve a buscar */ }
+    }
+
+    // Menos desvío primero; entre parecidos, el que queda más cerca
+    const bathScore = (o, max) => (max ? o.detourSec + o.arriveSec * 0.25 : o.arriveSec);
+
+    async function measureBaths(options, here, next) {
+      const leg = async (to, via) => {
+        const r = await callRoutesApi({ origin: here, destination: to, intermediates: via ? [via] : [], fieldMask: 'routes.legs.duration,routes.legs.distanceMeters' });
+        return (r.legs || []).map((l) => ({ sec: parseDurationSec(l.duration), meters: l.distanceMeters || 0 }));
+      };
+      const direct = next ? leg(next) : Promise.resolve([{ sec: 0 }]);
+      const [base, ...rows] = await Promise.all([direct, ...options.map((o) => (next ? leg(next, o) : leg(o)))]);
+      return options.map((o, i) => ({
+        ...o,
+        arriveSec: rows[i][0].sec,
+        meters: rows[i][0].meters,
+        detourSec: next ? Math.max(0, rows[i][0].sec + rows[i][1].sec - base[0].sec) : 0,
+        approx: false
+      }));
+    }
+
+    let bathSeq = 0;
+    async function searchBaths(maxMin) {
+      const seq = ++bathSeq;
+      const box = document.getElementById('bath-results');
+      const say = (html) => { if (seq === bathSeq) box.innerHTML = `<div class="help-text bath-msg">${html}</div>`; };
+      document.querySelectorAll('#bath-times button').forEach((b) => b.classList.toggle('active', Number(b.dataset.max) === maxMin));
+      const terms = bathPlaces();
+      if (!terms.length) { say('Agrega en <b>Ajustes → Baños</b> los lugares donde quieres buscar.'); return; }
+      say('🛰️ Buscando desde donde estás...');
+      try {
+        const here = await readGps();
+        const cache = readBathCache();
+        const results = await Promise.allSettled(terms.map((t) => findBathSpots(t, here, cache)));
+        if (seq !== bathSeq) return;
+        const failed = results.find((r) => r.status === 'rejected');
+        const next = pendingStops()[0] || null;
+        const hidden = bathHidden();
+        const straight = next ? estimateLeg(here, next).sec : 0;
+        const all = terms.flatMap((term) => (cache[plainText(term)]?.spots || []).filter((s) => !hidden.includes(s.id)).map((s) => {
+          const go = estimateLeg(here, s);
+          return {
+            ...s, term, arriveSec: go.sec, meters: go.meters, approx: true,
+            detourSec: next ? Math.max(0, go.sec + estimateLeg(s, next).sec - straight) : 0
+          };
+        })).sort((a, b) => a.arriveSec - b.arriveSec);
+        if (!all.length) {
+          say(failed ? `⚠️ ${escapeHtml(failed.reason.message)}`
+            : (navigator.onLine ? 'No encontré esos lugares cerca. Agrega otros en <b>Ajustes → Baños</b>.'
+              : '📴 Sin señal, y todavía no has buscado baños en esta zona.'));
+          return;
+        }
+        const limit = maxMin * 60;
+        const rank = (list) => [...list].sort((a, b) => bathScore(a, maxMin) - bathScore(b, maxMin));
+        const near = all.filter((o) => o.arriveSec <= limit * 1.3);
+        // Candidatas: las mejores por desvío y siempre las dos más cercanas
+        let options = [...new Set([...rank(near).slice(0, 2), ...all.slice(0, maxMin ? 2 : 3)])].slice(0, 4);
+        if (navigator.onLine) {
+          try { options = await measureBaths(options, here, next); } catch (e) { console.error(e); }
+        }
+        if (seq !== bathSeq) return;
+        const inTime = maxMin ? options.filter((o) => o.arriveSec <= limit + 30) : options;
+        const late = maxMin && !inTime.length;
+        const shown = late ? [...options].sort((a, b) => a.arriveSec - b.arriveSec).slice(0, 2) : rank(inTime).slice(0, 3)
+          .filter((o, i, list) => !i || o.arriveSec <= Math.max(1200, list[0].arriveSec * 2));
+        const min = (sec) => Math.max(1, Math.round(sec / 60));
+        box.innerHTML = (late ? `<div class="bath-warn">⚠️ No hay uno a ${maxMin} min o menos. Lo más cercano:</div>` : '') +
+          shown.map((o, i) => `
+          <div class="bath-row${i ? '' : ' best'}">
+            <div class="bath-info">
+              <b>${i ? '' : '⭐ '}${escapeHtml(o.term)}</b>
+              <span>🚗 ${o.approx ? '~' : ''}${min(o.arriveSec)} min · ${(o.meters / 1000).toFixed(1)} km</span>
+              ${next ? `<span>${o.detourSec < 90 ? '✅ Casi no te desvía' : `↪️ Te desvía ${o.approx ? '~' : ''}${min(o.detourSec)} min`}</span>` : ''}
+              <button type="button" class="bath-hide" data-bath-hide="${escapeHtml(o.id)}">🚫 No sirve, no mostrar</button>
+            </div>
+            <a class="btn btn-nav" target="_blank" rel="noopener" data-bath-go href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&destination_place_id=${encodeURIComponent(o.id)}&travelmode=driving">➤ Ir</a>
+          </div>`).join('') +
+          `<div class="help-text bath-msg">${shown[0].approx ? 'Tiempos aproximados. ' : ''}No puedo saber si está abierto o si cobra. Tu ruta no cambia.</div>`;
+      } catch (err) {
+        say(`⚠️ ${escapeHtml(err.message)}`);
+      }
+    }
+
+    function openBaths() {
+      bathSeq++;
+      document.getElementById('next-backdrop').classList.remove('open');
+      document.querySelectorAll('#bath-times button').forEach((b) => b.classList.remove('active'));
+      document.getElementById('bath-results').innerHTML = '';
+      document.getElementById('bath-where').textContent = `Busca en: ${bathPlaces().join(', ') || 'ningún lugar'}`;
+      document.getElementById('bath-backdrop').classList.add('open');
+    }
+    const closeBaths = () => { bathSeq++; document.getElementById('bath-backdrop').classList.remove('open'); };
+    document.getElementById('btn-bath').addEventListener('click', openBaths);
+    document.getElementById('next-bath').addEventListener('click', openBaths);
+    document.getElementById('bath-times').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-max]');
+      if (btn) searchBaths(Number(btn.dataset.max));
+    });
+    document.getElementById('bath-backdrop').addEventListener('click', async (e) => {
+      if (e.target.id === 'bath-backdrop' || e.target.closest('[data-close]')) { closeBaths(); return; }
+      if (e.target.closest('#bath-edit')) {
+        closeBaths();
+        switchView('settings');
+        document.getElementById('bath-card').scrollIntoView({ block: 'start' });
+        return;
+      }
+      if (e.target.closest('[data-bath-go]')) {
+        setTimeout(closeBaths, 600); // sin estorbar la apertura de Google Maps
+        if (pendingStops().length && state.routeMeta) setTip('🚻 Al salir del baño, toca <b>Actualizar horas</b> para ajustar tus entregas.');
+        return;
+      }
+      const hide = e.target.closest('[data-bath-hide]');
+      if (hide) {
+        state.settings.bathHidden = [...bathHidden(), hide.dataset.bathHide].slice(-60);
+        hide.closest('.bath-row').remove();
+        renderBathSettings();
+        await saveConfigPatch({ settings: state.settings }, '🚫 No volverá a aparecer');
+      }
+    });
+
+    /* ---------- Ajustes de baños ---------- */
+    function renderBathSettings() {
+      document.getElementById('bath-chips').innerHTML = bathPlaces().map((t, i) =>
+        `<span class="bath-chip">${escapeHtml(t)}<button type="button" data-bath-del="${i}" aria-label="Quitar ${escapeHtml(t)}">✕</button></span>`).join('') ||
+        '<span class="help-text">Sin lugares. Agrega al menos uno.</span>';
+      const count = bathHidden().length;
+      const btn = document.getElementById('bath-unhide');
+      btn.style.display = count ? '' : 'none';
+      btn.textContent = `Volver a mostrar los ocultos (${count})`;
+    }
+    async function saveBathPlaces(list, msg) {
+      state.settings.bathPlaces = list;
+      renderBathSettings();
+      await saveConfigPatch({ settings: state.settings }, msg);
+    }
+    async function addBathPlace() {
+      const inp = document.getElementById('bath-new');
+      const name = inp.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!plainText(name)) { toast('Escribe el nombre del lugar, por ejemplo KFC.'); return; }
+      const list = bathPlaces();
+      if (list.some((t) => plainText(t) === plainText(name))) { toast(`${name} ya está en tu lista.`); return; }
+      if (list.length >= BATH_MAX) { toast(`Puedes tener hasta ${BATH_MAX} lugares. Quita uno primero.`); return; }
+      inp.value = '';
+      await saveBathPlaces([...list, name], `🚻 Agregado: ${name}`);
+    }
+    document.getElementById('bath-add').addEventListener('click', addBathPlace);
+    document.getElementById('bath-new').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addBathPlace(); } });
+    document.getElementById('bath-chips').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-bath-del]');
+      if (!btn) return;
+      const i = Number(btn.dataset.bathDel);
+      const name = bathPlaces()[i];
+      await saveBathPlaces(bathPlaces().filter((_, k) => k !== i), `Quitado: ${name}`);
+    });
+    document.getElementById('bath-unhide').addEventListener('click', async () => {
+      state.settings.bathHidden = [];
+      renderBathSettings();
+      await saveConfigPatch({ settings: state.settings }, 'Los lugares ocultos volverán a aparecer');
+    });
+
     /* ---------- Optimizar / reacomodar ---------- */
     let planPreview = null;
 
@@ -5298,6 +5571,7 @@
       setInputIfIdle('set-wa-buffer', state.settings.waBufferMin ?? 5);
       setInputIfIdle('set-wa-now', state.settings.waTemplateNow || DEFAULT_WA_NOW);
       setInputIfIdle('set-wa-sched', state.settings.waTemplateScheduled || DEFAULT_WA_SCHED);
+      renderBathSettings();
     }
 
     function renderAll() {
@@ -6467,7 +6741,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.10.0',
+        version: '3.11.0',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
