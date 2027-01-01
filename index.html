@@ -190,6 +190,7 @@
       box-shadow: var(--shadow); cursor: pointer;
     }
     #bath-card { scroll-margin-top: calc(80px + env(safe-area-inset-top)); }
+    .wc-icon { width: 1.3em; height: 1.3em; vertical-align: -0.28em; margin-right: 2px; flex: 0 0 auto; }
     .bath-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
     .bath-times button { min-height: 58px; border: 2px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
     .bath-times button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -491,15 +492,9 @@
     }
 
     /* FAB */
-    .fab {
-      position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom));
-      z-index: 35; width: 58px; height: 58px; border-radius: 50%;
-      background: var(--primary); color: #fff; border: none;
-      font-size: 30px; font-weight: 400; line-height: 1;
-      box-shadow: 0 6px 20px rgba(15, 118, 110, 0.4);
-      cursor: pointer; display: flex; align-items: center; justify-content: center;
-    }
-    .fab:active { transform: scale(0.95); }
+    .nav-add { border: none; background: transparent; padding: 5px 4px 10px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font: inherit; font-size: 12px; font-weight: 800; color: var(--primary-dark); cursor: pointer; }
+    .nav-add .plus { width: 46px; height: 32px; display: grid; place-items: center; border-radius: 999px; background: var(--primary); color: #fff; font-size: 26px; font-weight: 500; line-height: 1; }
+    .nav-add:active .plus { transform: scale(0.94); }
 
     /* MODAL */
     .modal-backdrop {
@@ -661,7 +656,7 @@
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
       width: 100%; max-width: 100%;
       background: #fff; border-top: 1px solid var(--border);
-      display: grid; grid-template-columns: repeat(4, 1fr);
+      display: grid; grid-template-columns: repeat(5, 1fr);
       padding-bottom: env(safe-area-inset-bottom);
       box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05);
     }
@@ -807,7 +802,7 @@
         <span>Ve a <b>Ajustes</b>, pega tu API Key de Google Maps y guarda tu dirección de Casa.</span>
       </div>
       <button class="map-toggle-btn" id="btn-toggle-map" type="button">↕️ Ampliar mapa</button>
-      <button class="map-bath-btn" id="btn-bath" type="button">🚻 Baño</button>
+      <button class="map-bath-btn" id="btn-bath" type="button"><svg class="wc-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#1a56db"/><path d="M12 4v16" stroke="#fff" stroke-width="1" opacity=".55"/><g fill="#fff"><circle cx="6.700" cy="6" r="1.700"/><path d="M4.700 8.500h4a.9.9 0 0 1 .9.9v4.300H8.500V19.500H7.100v-5H6.300v5H4.900v-5.800H3.800V9.400a.9.9 0 0 1 .9-.9z"/><circle cx="17.300" cy="6" r="1.700"/><path d="M16.200 8.500h2.200l2.100 6.200h-1.600v4.800h-1.200v-4.800h-.8v4.800h-1.200v-4.800h-1.600z"/></g></svg> Baño</button>
       <button class="map-fit-btn" id="btn-fit-route" type="button">🗺️ Ver toda la ruta</button>
     </div>
 
@@ -877,7 +872,6 @@
       </div>
     </div>
 
-    <button type="button" class="fab" id="fab-add" aria-label="Agregar parada">+</button>
   </section>
 
   <!-- ==================== VISTA CLIENTAS ==================== -->
@@ -990,7 +984,7 @@
       </div>
 
       <div class="card" id="bath-card">
-        <h3>🚻 Baños: dónde buscar</h3>
+        <h3><svg class="wc-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#1a56db"/><path d="M12 4v16" stroke="#fff" stroke-width="1" opacity=".55"/><g fill="#fff"><circle cx="6.700" cy="6" r="1.700"/><path d="M4.700 8.500h4a.9.9 0 0 1 .9.9v4.300H8.500V19.500H7.100v-5H6.300v5H4.900v-5.800H3.800V9.400a.9.9 0 0 1 .9-.9z"/><circle cx="17.300" cy="6" r="1.700"/><path d="M16.200 8.500h2.200l2.100 6.200h-1.600v4.800h-1.200v-4.800h-.8v4.800h-1.200v-4.800h-1.600z"/></g></svg> Baños: dónde buscar</h3>
         <div class="bath-chips" id="bath-chips"></div>
         <div class="input-row">
           <div class="input-wrap"><input type="text" id="bath-new" placeholder="Otro lugar, ej. KFC o gasolinera" maxlength="40" autocomplete="off" aria-label="Nombre del lugar" /></div>
@@ -1015,7 +1009,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.11.0 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.11.2 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1135,7 +1129,7 @@
         <a class="btn btn-nav choice-btn" id="next-go" target="_blank" rel="noopener"></a>
         <button type="button" class="btn btn-wa" id="next-wa">💬 Avisar que voy en camino</button>
         <button type="button" class="btn btn-outline" data-close>Ver la ruta</button>
-        <button type="button" class="btn btn-outline" id="next-bath">🚻 Necesito un baño</button>
+        <button type="button" class="btn btn-outline" id="next-bath"><svg class="wc-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#1a56db"/><path d="M12 4v16" stroke="#fff" stroke-width="1" opacity=".55"/><g fill="#fff"><circle cx="6.700" cy="6" r="1.700"/><path d="M4.700 8.500h4a.9.9 0 0 1 .9.9v4.300H8.500V19.500H7.100v-5H6.300v5H4.900v-5.800H3.800V9.400a.9.9 0 0 1 .9-.9z"/><circle cx="17.300" cy="6" r="1.700"/><path d="M16.200 8.500h2.200l2.100 6.200h-1.600v4.800h-1.200v-4.800h-.8v4.800h-1.200v-4.800h-1.600z"/></g></svg> Necesito un baño</button>
       </div>
     </div>
   </div>
@@ -1144,7 +1138,7 @@
   <div class="modal-backdrop" id="bath-backdrop">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bath-title">
       <div class="modal-header">
-        <h2 id="bath-title">🚻 ¿Cuánto puedes aguantar?</h2>
+        <h2 id="bath-title"><svg class="wc-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#1a56db"/><path d="M12 4v16" stroke="#fff" stroke-width="1" opacity=".55"/><g fill="#fff"><circle cx="6.700" cy="6" r="1.700"/><path d="M4.700 8.500h4a.9.9 0 0 1 .9.9v4.300H8.500V19.500H7.100v-5H6.300v5H4.900v-5.800H3.800V9.400a.9.9 0 0 1 .9-.9z"/><circle cx="17.300" cy="6" r="1.700"/><path d="M16.200 8.500h2.200l2.100 6.200h-1.600v4.800h-1.200v-4.800h-.8v4.800h-1.200v-4.800h-1.600z"/></g></svg> ¿Cuánto puedes aguantar?</h2>
         <button type="button" class="close-btn" data-close aria-label="Cerrar">✕</button>
       </div>
       <div class="bath-times" id="bath-times">
@@ -1263,6 +1257,9 @@
     </button>
     <button type="button" class="nav-btn" data-view="clients">
       <span class="ico">👥</span><span>Clientas</span>
+    </button>
+    <button type="button" class="nav-add" id="fab-add" aria-label="Agregar parada">
+      <span class="plus" aria-hidden="true">+</span><span>Parada</span>
     </button>
     <button type="button" class="nav-btn" data-view="sales">
       <span class="ico">💵</span><span>Cobros</span>
@@ -4713,7 +4710,7 @@
       }
       if (e.target.closest('[data-bath-go]')) {
         setTimeout(closeBaths, 600); // sin estorbar la apertura de Google Maps
-        if (pendingStops().length && state.routeMeta) setTip('🚻 Al salir del baño, toca <b>Actualizar horas</b> para ajustar tus entregas.');
+        if (pendingStops().length && state.routeMeta) setTip('<svg class="wc-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#1a56db"/><path d="M12 4v16" stroke="#fff" stroke-width="1" opacity=".55"/><g fill="#fff"><circle cx="6.700" cy="6" r="1.700"/><path d="M4.700 8.500h4a.9.9 0 0 1 .9.9v4.300H8.500V19.500H7.100v-5H6.300v5H4.900v-5.800H3.800V9.400a.9.9 0 0 1 .9-.9z"/><circle cx="17.300" cy="6" r="1.700"/><path d="M16.200 8.500h2.200l2.100 6.200h-1.600v4.800h-1.200v-4.800h-.8v4.800h-1.200v-4.800h-1.600z"/></g></svg> Al salir del baño, toca <b>Actualizar horas</b> para ajustar tus entregas.');
         return;
       }
       const hide = e.target.closest('[data-bath-hide]');
@@ -4748,7 +4745,7 @@
       if (list.some((t) => plainText(t) === plainText(name))) { toast(`${name} ya está en tu lista.`); return; }
       if (list.length >= BATH_MAX) { toast(`Puedes tener hasta ${BATH_MAX} lugares. Quita uno primero.`); return; }
       inp.value = '';
-      await saveBathPlaces([...list, name], `🚻 Agregado: ${name}`);
+      await saveBathPlaces([...list, name], `Agregado: ${name}`);
     }
     document.getElementById('bath-add').addEventListener('click', addBathPlace);
     document.getElementById('bath-new').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addBathPlace(); } });
@@ -6250,7 +6247,10 @@
       await sendOrQueueWrites(writes, '🗑️ Ruta vaciada');
     });
 
-    document.getElementById('fab-add').addEventListener('click', () => openModal('add-stop'));
+    document.getElementById('fab-add').addEventListener('click', () => {
+      if (!document.getElementById('view-route').classList.contains('active')) switchView('route');
+      openModal('add-stop');
+    });
     document.getElementById('btn-new-client').addEventListener('click', () => openModal('add-client'));
     document.getElementById('m-win-clear').addEventListener('click', () => {
       document.getElementById('m-win-from').value = '';
@@ -6741,7 +6741,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.11.0',
+        version: '3.11.2',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
