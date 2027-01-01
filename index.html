@@ -546,23 +546,11 @@
       padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
       pointer-events: none; max-width: 60%;
     }
-    .picker-center-pin {
-      position: absolute; left: 50%; top: 50%; z-index: 8;
-      transform: translate(-50%, -100%);
-      pointer-events: none; transition: transform 0.14s ease;
-      filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.38));
-    }
-    .picker-map-wrap.dragging .picker-center-pin {
-      transform: translate(-50%, -118%) scale(1.06);
-    }
-    .picker-center-dot {
-      position: absolute; left: 50%; top: 50%; z-index: 7;
-      width: 10px; height: 10px; border-radius: 50%;
-      background: rgba(15, 23, 42, 0.45);
-      border: 2px solid #fff;
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-    }
+    .picker-map-wrap.moving .picker-tip { background: #b45309; }
+    .picker-actions { display: flex; gap: 8px; }
+    .picker-actions .btn { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 8px 6px; font-size: 14.5px; }
+    .picker-actions #btn-confirm-picker { flex-grow: 1.35; }
+    .picker-actions .btn:disabled { opacity: 0.5; }
     .picker-footer {
       background: #fff; border-top: 1px solid var(--border);
       padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
@@ -991,7 +979,7 @@
       <div class="card">
         <div class="version-row">
           <div>
-            <strong style="font-size:14px;">RutaGo v3.9.5 Cloud (Blindada)</strong>
+            <strong style="font-size:14px;">RutaGo v3.10.0 Cloud (Blindada)</strong>
             <div class="help-text" style="margin-top:2px;">Guardado directo HTTPS (&lt;1s), cola offline persistente, auto-recuperación de mapa y Revision Check 20s.</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="btn-check-update">🔄 Buscar</button>
@@ -1190,26 +1178,26 @@
   <!-- ==================== SELECTOR MANUAL DE PIN EN EL MAPA ==================== -->
   <div class="picker-backdrop" id="picker-backdrop" role="dialog" aria-modal="true">
     <div class="picker-header">
-      <h3>📍 Mueve el mapa o toca la casa</h3>
+      <h3 id="picker-title">📍 Ubicación en el mapa</h3>
       <button type="button" class="picker-close" id="btn-close-picker" aria-label="Cerrar">✕</button>
     </div>
     <div class="picker-map-wrap" id="picker-map-wrap">
       <div id="picker-map"></div>
-      <div class="picker-tip" id="picker-tip">Arrastra el mapa o toca el punto exacto</div>
+      <div class="picker-tip" id="picker-tip" role="status"></div>
       <div class="picker-controls">
         <button type="button" class="picker-float-btn" id="btn-picker-sat">🛰️ Satélite</button>
         <button type="button" class="picker-float-btn" id="btn-picker-gps">🎯 Mi GPS</button>
+        <button type="button" class="picker-float-btn" id="btn-picker-see">📍 Ver pin</button>
+        <button type="button" class="picker-float-btn" id="btn-picker-undo">↩️ Regresar</button>
       </div>
-      <div class="picker-center-dot"></div>
-      <svg class="picker-center-pin" width="42" height="52" viewBox="0 0 42 52" aria-hidden="true">
-        <path d="M21 2C10.5 2 2 10.5 2 21c0 14.2 19 29 19 29s19-14.8 19-29C40 10.5 31.5 2 21 2z" fill="#dc2626" stroke="#ffffff" stroke-width="3"/>
-        <circle cx="21" cy="20" r="7" fill="#ffffff"/>
-      </svg>
     </div>
     <div class="picker-footer">
       <div class="picker-addr" id="picker-addr">Moviendo ubicación...</div>
       <div class="picker-coords" id="picker-coords">—</div>
-      <button type="button" class="btn btn-primary btn-block" id="btn-confirm-picker">✅ Usar esta ubicación</button>
+      <div class="picker-actions">
+        <button type="button" class="btn btn-outline" id="btn-picker-move">✋ Mover pin</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-picker">✅ Usar esta ubicación</button>
+      </div>
     </div>
   </div>
 
@@ -1435,6 +1423,10 @@
     let pickerIsSatellite = false;
     let pickerReqSeq = 0;
     let pickerSession = 0;
+    let pickerMarker = null;
+    let pickerMoving = false;   // true: el siguiente toque en el mapa coloca el pin
+    let pickerStart = null;     // punto con el que se abrió, para poder regresar
+    let pickerLiveMarks = [];
 
     // Capturar enlace recibido desde "Compartir → RutaGo" (Android Web Share Target)
     let pendingSharePayload = null;
@@ -1551,6 +1543,10 @@
 
     const FOCUS_ZOOM = 17;
     let focusTimers = [];
+    // Diferencias menores a ~1 m son ajustes del propio mapa, no movimientos de la persona
+    function isSamePoint(a, b) {
+      return Boolean(a && b) && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
+    }
 
     function cancelFocusChecks() {
       focusTimers.forEach(clearTimeout);
@@ -3125,26 +3121,74 @@
     }
 
     /* ==================== SELECTOR MANUAL DE PIN EN EL MAPA ==================== */
-    // Diferencias menores a ~1 m son ajustes del propio mapa, no movimientos de la persona
-    function isSamePoint(a, b) {
-      return Boolean(a && b) && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
-    }
-
     function updatePickerReadout() {
-      if (!pickerCoords) return;
       pickerAddress = '';
-      document.getElementById('picker-coords').textContent =
-        `${pickerCoords.lat.toFixed(6)}, ${pickerCoords.lng.toFixed(6)}`;
-      document.getElementById('picker-addr').textContent = 'Buscando dirección cercana...';
-
       clearTimeout(pickerGeoTimer);
       const seq = ++pickerReqSeq;
+      const coordsEl = document.getElementById('picker-coords');
+      const addrEl = document.getElementById('picker-addr');
+      if (!pickerCoords) {
+        coordsEl.textContent = '—';
+        addrEl.textContent = 'Toca en el mapa el lugar de la entrega';
+        return;
+      }
+      coordsEl.textContent = `${pickerCoords.lat.toFixed(6)}, ${pickerCoords.lng.toFixed(6)}`;
+      addrEl.textContent = 'Buscando dirección cercana...';
       pickerGeoTimer = setTimeout(async () => {
         const addr = await reverseGeocode(pickerCoords.lat, pickerCoords.lng);
         if (seq !== pickerReqSeq) return;
         pickerAddress = addr;
-        document.getElementById('picker-addr').textContent = addr;
+        addrEl.textContent = addr;
       }, 360);
+    }
+
+    const pinIcon = (color) => 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="54" viewBox="0 0 44 54">' +
+      `<path d="M22 3C11.5 3 3 11.5 3 22c0 14.2 19 30 19 30s19-15.800 19-30C41 11.5 32.5 3 22 3z" fill="${color}" stroke="#fff" stroke-width="3"/>` +
+      '<circle cx="22" cy="21" r="7" fill="#fff"/></svg>');
+
+    // El pin queda fijo en la dirección: mover o acercar el mapa no lo cambia.
+    // Solo se coloca en otro punto después de tocarlo (o de tocar "Mover pin").
+    function paintPicker(tip = '') {
+      const has = Boolean(pickerCoords);
+      if (pickerMap) {
+        if (!pickerMarker) {
+          pickerMarker = new google.maps.Marker({ position: pickerCoords || { lat: 0, lng: 0 }, map: null, title: 'Pin de la entrega', zIndex: 200 });
+          pickerMarker.addListener('click', () => setPickerMoving(!pickerMoving));
+          pickerMarker.addListener('dragend', (e) => { if (e.latLng) placePickerPin({ lat: e.latLng.lat(), lng: e.latLng.lng() }); });
+        }
+        if (has) pickerMarker.setPosition(pickerCoords);
+        pickerMarker.setOptions({
+          draggable: pickerMoving,
+          icon: {
+            url: pinIcon(pickerMoving ? '#f59e0b' : '#dc2626'),
+            scaledSize: new google.maps.Size(pickerMoving ? 54 : 44, pickerMoving ? 66 : 54),
+            anchor: new google.maps.Point(pickerMoving ? 27 : 22, pickerMoving ? 64 : 52)
+          }
+        });
+        pickerMarker.setMap(has ? pickerMap : null);
+      }
+      document.getElementById('picker-map-wrap').classList.toggle('moving', pickerMoving);
+      document.getElementById('picker-tip').textContent = tip || (pickerMoving
+        ? '👆 Ahora toca el punto exacto en el mapa'
+        : '🔒 Pin fijo: mueve y acerca el mapa. Toca el pin para cambiarlo');
+      const moveBtn = document.getElementById('btn-picker-move');
+      moveBtn.textContent = pickerMoving && has ? '✖️ No mover' : '✋ Mover pin';
+      moveBtn.disabled = !has;
+      document.getElementById('btn-confirm-picker').disabled = !has;
+      document.getElementById('btn-picker-see').style.display = has ? '' : 'none';
+      document.getElementById('btn-picker-undo').style.display =
+        pickerStart && has && !isSamePoint(pickerStart, pickerCoords) ? '' : 'none';
+    }
+    function setPickerMoving(on) {
+      pickerMoving = on || !pickerCoords;
+      paintPicker();
+    }
+    function placePickerPin(point, tip = '') {
+      pickerCoords = { lat: Number(point.lat), lng: Number(point.lng) };
+      pickerMoving = false;
+      paintPicker(tip);
+      updatePickerReadout();
     }
 
     function openMapPicker(target, approxPoint = null) {
@@ -3160,10 +3204,8 @@
       pickerSession++;
       const near = approxPoint || (target === 'modal' && !modalLoc ? modalApproxPoint : null);
       if (target === 'modal' && approxPoint) modalApproxPoint = approxPoint;
-      document.getElementById('picker-tip').textContent = near
-        ? '⚠️ Zona aproximada: mueve el pin al punto exacto'
-        : 'Arrastra el mapa o toca el punto exacto';
       let startPos;
+      let known = true; // false: todavía no hay dirección, el pin aparece al tocar el mapa
       let startZoom = 17;
 
       if (near) {
@@ -3178,10 +3220,15 @@
       } else if (state.settings.home) {
         startPos = { lat: Number(state.settings.home.lat), lng: Number(state.settings.home.lng) };
         startZoom = 14;
+        known = false;
       } else {
         startPos = { lat: 31.6904, lng: -106.4245 };
         startZoom = 13;
+        known = false;
       }
+      pickerStart = known ? { ...startPos } : null;
+      pickerCoords = known ? { ...startPos } : null;
+      pickerMoving = Boolean(near) || !known;
 
       document.getElementById('picker-backdrop').classList.add('open');
 
@@ -3196,34 +3243,26 @@
           gestureHandling: 'greedy'
         });
 
-        const wrapEl = document.getElementById('picker-map-wrap');
-        pickerMap.addListener('dragstart', () => wrapEl.classList.add('dragging'));
-        pickerMap.addListener('dragend', () => wrapEl.classList.remove('dragging'));
         pickerMap.addListener('click', (e) => {
-          if (e.latLng) pickerMap.panTo(e.latLng);
-        });
-        pickerMap.addListener('idle', () => {
-          wrapEl.classList.remove('dragging');
-          const c = pickerMap.getCenter();
-          if (!c) return;
-          const center = { lat: c.lat(), lng: c.lng() };
-          if (isSamePoint(center, pickerCoords)) return;
-          pickerCoords = center;
-          updatePickerReadout();
+          if (!e.latLng) return;
+          if (!pickerMoving) {
+            paintPicker('🔒 El pin no se movió. Toca primero el pin o "Mover pin"');
+            return;
+          }
+          placePickerPin({ lat: e.latLng.lat(), lng: e.latLng.lng() }, '✅ Pin colocado. Revisa la dirección abajo');
         });
       } else {
         setTimeout(() => {
           google.maps.event.trigger(pickerMap, 'resize');
           pickerMap.setCenter(startPos);
           pickerMap.setZoom(startZoom);
-          pickerCoords = { ...startPos };
-          updatePickerReadout();
         }, 80);
       }
 
-      pickerCoords = { ...startPos };
-      pickerAddress = '';
+      paintPicker(near ? '⚠️ Zona aproximada: toca el punto exacto en el mapa' : '');
       updatePickerReadout();
+      drawLive();
+      startLive();
     }
 
     function closeMapPicker() {
@@ -3248,15 +3287,28 @@
     document.getElementById('btn-picker-gps').addEventListener('click', async () => {
       try {
         toast('Buscando tu ubicación GPS...');
-        const pos = await getCurrentPositionPromise();
-        if (pickerMap) {
-          pickerMap.setCenter(pos);
-          pickerMap.setZoom(18);
-        }
+        const session = pickerSession;
+        const pos = await readGps();
+        if (!pickerMap || session !== pickerSession) return;
+        pickerMap.setCenter(pos);
+        pickerMap.setZoom(18);
+        // El mapa va a donde estás; el pin solo cambia si lo estabas moviendo
+        if (pickerMoving) placePickerPin(pos, '✅ Pin puesto donde estás');
       } catch (err) {
         toast(err.message);
       }
     });
+    document.getElementById('btn-picker-see').addEventListener('click', () => {
+      if (!pickerMap || !pickerCoords) return;
+      pickerMap.setCenter(pickerCoords);
+      if (pickerMap.getZoom() < 17) pickerMap.setZoom(17);
+    });
+    document.getElementById('btn-picker-undo').addEventListener('click', () => {
+      if (!pickerStart) return;
+      placePickerPin(pickerStart, '↩️ El pin regresó a donde estaba');
+      pickerMap?.setCenter(pickerStart);
+    });
+    document.getElementById('btn-picker-move').addEventListener('click', () => setPickerMoving(!pickerMoving));
 
     document.getElementById('btn-confirm-picker').addEventListener('click', async () => {
       if (!pickerCoords) return;
@@ -3264,11 +3316,8 @@
       btn.disabled = true;
       const session = pickerSession;
       try {
-        // Usar el punto que se ve bajo el pin en este instante
-        const c = pickerMap?.getCenter();
-        const point = c ? { lat: c.lat(), lng: c.lng() } : { ...pickerCoords };
-        const settled = isSamePoint(point, pickerCoords);
-        const finalAddr = (settled && pickerAddress) || await reverseGeocode(point.lat, point.lng);
+        const point = { ...pickerCoords };
+        const finalAddr = pickerAddress || await reverseGeocode(point.lat, point.lng);
         if (session !== pickerSession) return;
         const picked = {
           address: finalAddr,
@@ -3299,6 +3348,118 @@
         btn.disabled = false;
       }
     });
+
+    /* ==================== PUNTO AZUL: DÓNDE ESTÁS AHORA ==================== */
+    // Usa solo el GPS del teléfono: no gasta consultas de Google ni se sube a la nube.
+    let livePos = null;
+    let liveWatch = null;
+    let liveDenied = false;
+    let liveMarks = [];
+    let liveStarting = false;
+
+    async function startLive(ask = false) {
+      if (liveWatch !== null || liveStarting || liveDenied || !navigator.geolocation || document.visibilityState !== 'visible') return;
+      liveStarting = true;
+      try {
+        if (!ask && !gpsWorks) {
+          // Sin permiso previo no se pregunta nada por sorpresa
+          const perm = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
+          if (perm?.state !== 'granted') return;
+        }
+        // Primero una lectura directa: al volver de Google Maps el punto se corrige enseguida
+        await new Promise((done) => navigator.geolocation.getCurrentPosition(
+          (pos) => { onLiveFix(pos); done(); },
+          (err) => { liveDenied = err.code === 1; done(); },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        ));
+        if (liveDenied || document.visibilityState !== 'visible') return;
+        liveWatch = navigator.geolocation.watchPosition(onLiveFix, (err) => {
+          if (err.code === 1) { liveDenied = true; stopLive(); }
+        }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+      } finally {
+        liveStarting = false;
+      }
+    }
+    function onLiveFix(pos) {
+      gpsWorks = true;
+      setLivePos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    }
+    function stopLive() {
+      if (liveWatch !== null) navigator.geolocation.clearWatch(liveWatch);
+      liveWatch = null;
+    }
+    function setLivePos(point) {
+      const first = !livePos;
+      livePos = { ...point, at: Date.now() };
+      if (first && map && !focusedPin) { renderMap(); return; } // la primera vez también se encuadra
+      drawLive();
+      trimRouteLine();
+    }
+    function liveDot(target) {
+      const dot = (scale, fillOpacity, strokeWeight, zIndex) => new google.maps.Marker({
+        position: livePos,
+        map: target,
+        clickable: false,
+        title: 'Tu ubicación',
+        zIndex,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale, fillColor: '#1a73e8', fillOpacity, strokeColor: '#ffffff', strokeWeight }
+      });
+      return [dot(16, 0.22, 0, 90), dot(8, 1, 3, 100)];
+    }
+    function drawLive() {
+      if (!livePos || !window.google?.maps) return;
+      const here = { lat: livePos.lat, lng: livePos.lng };
+      if (map) {
+        if (!liveMarks.length) liveMarks = liveDot(map);
+        else liveMarks.forEach((m) => m.setPosition(here));
+      }
+      if (pickerMap) {
+        if (!pickerLiveMarks.length) pickerLiveMarks = liveDot(pickerMap);
+        else pickerLiveMarks.forEach((m) => m.setPosition(here));
+      }
+    }
+
+    // Línea de la ruta: solo lo que falta por recorrer
+    let linePath = { code: '', pts: [] };
+    function routeLinePoints() {
+      const code = state.routeMeta?.encodedPolyline || '';
+      if (!code || !google.maps.geometry?.encoding) return [];
+      if (linePath.code !== code) {
+        linePath = { code, pts: google.maps.geometry.encoding.decodePath(code).map((p) => ({ lat: p.lat(), lng: p.lng() })) };
+      }
+      const { pts } = linePath;
+      const next = pendingStops()[0];
+      if (!next || !pts.length) return [];
+      const nearest = (point, from, to) => {
+        let best = { i: from, km: Infinity };
+        for (let i = from; i <= to; i++) {
+          const km = haversineKm(pts[i], point);
+          if (km < best.km) best = { i, km };
+        }
+        return best;
+      };
+      const end = pts.length - 1;
+      const last = getLastDeliveryInRoute();
+      const done = last ? nearest({ lat: Number(last.lat), lng: Number(last.lng) }, 0, end).i : 0;
+      const upTo = nearest({ lat: Number(next.lat), lng: Number(next.lng) }, done, end);
+      // Si el orden cambió y la línea ya no corresponde, se deja completa
+      if (upTo.km > 0.5) return pts;
+      let from = done;
+      if (livePos && routeInProgress()) {
+        const here = nearest(livePos, done, upTo.i);
+        if (here.km <= 0.3) from = here.i;
+      }
+      return pts.slice(from);
+    }
+    function trimRouteLine() {
+      if (routePolyline) routePolyline.setPath(routeLinePoints());
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') startLive();
+      else stopLive();
+    });
+    window.addEventListener('pageshow', () => startLive());
 
     /* ==================== GOOGLE MAPS PRINCIPAL (AUTO-RECUPERABLE OFFLINE) ==================== */
     function loadGoogleMaps() {
@@ -3356,6 +3517,7 @@
         fullscreenControl: false
       });
       renderMap();
+      startLive();
     }
 
     function renderMap() {
@@ -3389,40 +3551,10 @@
         }
       }
 
-      if (isGpsMode) {
-        const gpsPos = {
-          lat: Number(state.routeMeta.originPoint.lat),
-          lng: Number(state.routeMeta.originPoint.lng)
-        };
-        const gpsHalo = new google.maps.Marker({
-          position: gpsPos,
-          map,
-          clickable: false,
-          zIndex: 90,
-          icon: {
-            path: google.maps.SymbolPath.CIRCLE,
-            scale: 16,
-            fillColor: '#1a73e8',
-            fillOpacity: 0.22,
-            strokeWeight: 0
-          }
-        });
-        const gpsDot = new google.maps.Marker({
-          position: gpsPos,
-          map,
-          title: 'Inicio GPS',
-          zIndex: 100,
-          icon: {
-            path: google.maps.SymbolPath.CIRCLE,
-            scale: 8,
-            fillColor: '#1a73e8',
-            fillOpacity: 1,
-            strokeColor: '#ffffff',
-            strokeWeight: 3
-          }
-        });
-        mapMarkers.push(gpsHalo, gpsDot);
-        bounds.extend(gpsPos);
+      // El punto azul es tu posición actual, no el lugar desde donde se calculó la ruta
+      drawLive();
+      if (livePos) {
+        bounds.extend({ lat: livePos.lat, lng: livePos.lng });
         hasPoints = true;
       }
 
@@ -3460,8 +3592,8 @@
         }
       });
 
-      if (state.routeMeta?.encodedPolyline && google.maps.geometry?.encoding) {
-        const path = google.maps.geometry.encoding.decodePath(state.routeMeta.encodedPolyline);
+      const path = routeLinePoints();
+      if (path.length) {
         routePolyline = new google.maps.Polyline({
           path,
           geodesic: true,
@@ -3877,6 +4009,7 @@
         state.stops.some((s) => s.done && s.doneAt && s.failReason !== 'canceled' && sameDay(s.doneAt));
     }
     function markDeparted() {
+      startLive(true);
       const left = state.planner.departedAt;
       if (left && sameDay(left)) return;
       state.planner.departedAt = Date.now();
@@ -4212,8 +4345,13 @@
       pendingStops().map((s) => [s.id, ptKey(s), s.winFrom || '', s.winTo || ''].join()).join('|');
 
     async function readGps() {
-      const p = await getCurrentPositionPromise();
+      // Si el punto azul se acaba de actualizar, ya sabemos dónde están
+      if (livePos && Date.now() - livePos.at < 10000) return { lat: livePos.lat, lng: livePos.lng };
+      stopLive(); // pedir el GPS mientras se sigue la posición puede dejarlo esperando
+      const p = await getCurrentPositionPromise().finally(() => setTimeout(startLive, 0));
       gpsWorks = true;
+      liveDenied = false;
+      setLivePos(p);
       return p;
     }
     // Guarda en la ruta actual un orden ya medido por Google
@@ -5649,6 +5787,7 @@
       const now = Date.now();
       const rev = uid();
       const snap = legSnapshot();
+      startLive(true);
 
       stop.done = true;
       const outcome = charge
@@ -6328,7 +6467,7 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const payload = {
         app: 'RutaGo',
-        version: '3.9.5',
+        version: '3.10.0',
         exportedAt: new Date().toISOString(),
         home: state.settings.home,
         clients: state.clients
